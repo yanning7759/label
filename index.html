@@ -47,6 +47,8 @@ button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:v
 .styles canvas{max-width:100%;height:60px;object-fit:contain;background:#fff;border-radius:4px}
 textarea,input[type=text]{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:none;margin:6px 0 12px}
 input[type=range]{width:100%;height:40px;accent-color:var(--on)}
+.slide{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+.slide input{flex:1;min-width:0;height:48px}
 #msg{color:var(--ink);font-weight:600;min-height:0;margin:0 0 10px}
 #msg:empty{display:none}
 </style>
@@ -84,8 +86,8 @@ input[type=range]{width:100%;height:40px;accent-color:var(--on)}
     <div class="row styles" id="mode"><button data-v="art"><canvas></canvas>插畫</button><button data-v="line"><canvas></canvas>黑白</button><button data-v="photo"><canvas></canvas>點點</button></div>
   </div>
   <div class="panel" data-p="tone" hidden>
-    <span class="cap">顏色</span><div class="row"><button data-step="dark" data-d="-1">淡一點</button><button data-step="dark" data-d="1">深一點</button></div>
-    <div id="thickBox"><span class="cap">線條</span><div class="row"><button data-step="thick" data-d="-1">細一點</button><button data-step="thick" data-d="1">粗一點</button></div></div>
+    <label class="cap" for="dark">顏色</label><div class="slide"><span>淡</span><input type="range" id="dark" min="-3" max="3" step="0.1" value="0"><span>深</span></div>
+    <div id="thickBox"><label class="cap" for="thick">線條</label><div class="slide"><span>細</span><input type="range" id="thick" min="0" max="4" step="0.5" value="0"><span>粗</span></div></div>
   </div>
   <div class="panel" data-p="erase" hidden>
     <div class="row" id="wipe"><button data-v="keep">圈起來留下</button><button data-v="rub">塗掉</button></div>
@@ -429,7 +431,7 @@ function render(){return pending=draw()}
 async function draw(){
   if(!src||step!==3)return;
   for(const id of PRESS)$(id).querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",String(opt[id])===b.dataset.v));
-  document.querySelectorAll("[data-step]").forEach(b=>{const v=opt[b.dataset.step]+ +b.dataset.d;b.disabled=b.dataset.step==="dark"?Math.abs(v)>3:v<0||v>4});
+  for(const id of["dark","thick"])$(id).value=opt[id];
   $("thickBox").hidden=$("cleanBox").hidden=opt.mode==="photo";$("textBox").hidden=!opt.text;$("undo").disabled=$("restore").disabled=!strokes.length;
   const my=++seq;
   if(tool==="erase"){const b=erased(base(Math.round(TAPES[opt.tape]*DOTS),Math.round(MAX_MM*DOTS))),c=$("paint");c.width=b.width;c.height=b.height;c.getContext("2d").drawImage(b,0,0);return}
@@ -538,7 +540,13 @@ for(const id of PRESS)$(id).onclick=e=>{
   if(id==="wipe")wipeTip();
 };
 function wipeTip(){$("brush").hidden=opt.wipe==="keep";$("wipeTip").textContent=opt.wipe==="keep"?"在上面的圖，用手指把要留的地方圈一圈。":"在上面的圖，用手指塗掉不要的地方。"}
-document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>{opt[b.dataset.step]+= +b.dataset.d;render()});
+let busy=false,again=false;
+async function live(){                             // 拉的時候一直更新；還在算就等算完再補最後一次
+  again=true;if(busy)return;busy=true;
+  while(again){again=false;await render();await new Promise(r=>setTimeout(r))}
+  busy=false;
+}
+for(const id of["dark","thick"])$(id).oninput=e=>{opt[id]=+e.target.value;live()};
 $("real").onclick=()=>{$("real").setAttribute("aria-pressed",$("real").getAttribute("aria-pressed")!=="true");showReal()};
 let typing=0;
 const typed=()=>{clearTimeout(typing);typing=0;opt.text=$("text").value.trimEnd();opt.qr=$("qr").value.trim();return render()};
@@ -568,6 +576,7 @@ $("text").oninput=$("qr").oninput=()=>{clearTimeout(typing);typing=setTimeout(ty
 $("go").onclick=async()=>{
   if(step===2){applyCrop();go(3);return}
   if(tool==="erase"){pick("style");return}
+  while(busy)await new Promise(r=>setTimeout(r,30));
   if(typing)await typed();else await pending;
   if(!blob)return;
   const file=new File([blob],"label.png",{type:"image/png"}),done="存好了！打開 Epson App，選這張圖就能印。";
