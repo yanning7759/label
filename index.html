@@ -7,7 +7,7 @@
 <style>
 :root{--bg:#f3f4f2;--card:#fff;--ink:#20241f;--sub:#5c665a;--line:#cfd5cc;--on:#1f6b4a;--onink:#fff;--soft:#e0ece5}
 @media(prefers-color-scheme:dark){:root{--bg:#171a17;--card:#242924;--ink:#eef1ec;--sub:#a9b3a6;--line:#434b42;--on:#5cc194;--onink:#0d1a13;--soft:#24382e}}
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html{overscroll-behavior:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;touch-action:manipulation}
@@ -33,7 +33,7 @@ button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:v
 .view{background:#bdc2ba;border-radius:10px;padding:12px;text-align:center;overflow-x:auto}
 .view img,#paint{max-width:100%;max-height:27vh;background:#fff;vertical-align:middle}
 .view.real img{max-width:none;max-height:none}
-#paint{cursor:crosshair;max-height:46vh}
+#paint{cursor:crosshair;max-height:38vh}
 #ring{position:fixed;border:2px solid #d33;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%)}
 .under{display:flex;justify-content:space-between;align-items:center;margin:2px 0 8px;font-size:15px;color:var(--sub)}
 .under button{border:0;background:none;color:var(--on);min-height:44px;font-size:15px;text-decoration:underline}
@@ -90,7 +90,7 @@ input[type=range]{width:100%;height:40px;accent-color:var(--on)}
     <div id="thickBox"><label class="cap" for="thick">線條</label><div class="slide"><span>細</span><input type="range" id="thick" min="0" max="4" step="0.5" value="0"><span>粗</span></div></div>
   </div>
   <div class="panel" data-p="erase" hidden>
-    <div class="row" id="wipe"><button data-v="keep">圈起來留下</button><button data-v="rub">塗掉</button></div>
+    <div class="row" id="wipe"><button data-v="auto">自動</button><button data-v="keep">自己圈</button><button data-v="rub">塗掉</button></div>
     <p id="wipeTip"></p>
     <div class="row" id="brush"><button data-v="6">小</button><button data-v="12">中</button><button data-v="24">大</button></div>
     <div class="row"><button id="undo">上一步</button><button id="restore">全部還原</button></div>
@@ -122,10 +122,10 @@ const $=id=>document.getElementById(id);
 const DOTS=360/25.4, SCALE=4, MAX_MM=250;          // 長度上限：避免超過 iPhone 的畫布大小限制
 const TAPES={24:18,18:12,12:9,9:6,6:4};            // 帶寬 → 估計可印高度（mm）
 const FRESH={mode:"art",invert:false,dark:0,thick:0,clean:0,text:"",pos:"right",size:.3,frame:"none",copies:1,qr:""};
-const opt={...FRESH,tape:24,brush:12,wipe:"keep"};
-let orig=null, full=null, shot=null, box=null, src=null, blob=null, seq=0, pending=null;
+const opt={...FRESH,tape:24,brush:12,wipe:"auto"};
+let orig=null, color=null, full=null, shot=null, box=null, src=null, blob=null, seq=0, pending=null;
 let turns=0, step=1, tool="style", strokes=[], cache={};
-// orig：原圖畫布；full：轉正後的整張灰階圖 {w,h,d}；src：框選並裁好邊的，x/y 是它在 full 裡的位置
+// orig：原圖畫布；color：轉正後的彩色圖；full：轉正後的整張灰階圖 {w,h,d}；src：框選並裁好邊的，x/y 是它在 full 裡的位置
 // strokes：橡皮擦筆畫，用 full 的座標記，重新框選也不會跑掉
 try{const t=+localStorage.getItem("tape");if(TAPES[t])opt.tape=t}catch(e){}
 
@@ -325,7 +325,9 @@ function base(h,maxW){                             // 轉黑白的結果先留�
 function drawStroke(x,k,t,from){                   // k：full 的 1px 等於畫布幾 px
   const q=t.p,at=i=>[(q[i][0]-src.x)*k,(q[i][1]-src.y)*k];
   if(t.keep){                                      // 圈起來留下：圈外面全部塗白
-    x.fillStyle="#fff";x.beginPath();x.rect(0,0,x.canvas.width,x.canvas.height);q.forEach((_,i)=>i?x.lineTo(...at(i)):x.moveTo(...at(i)));x.closePath();x.fill("evenodd");return;
+    x.fillStyle="#fff";x.beginPath();x.rect(0,0,x.canvas.width,x.canvas.height);
+    const n=q.length,mid=i=>{const a=at(i%n),b=at((i+1)%n);return[(a[0]+b[0])/2,(a[1]+b[1])/2]};
+    x.moveTo(...mid(0));for(let i=1;i<=n;i++)x.quadraticCurveTo(...at(i%n),...mid(i));x.closePath();x.fill("evenodd");return;
   }
   x.strokeStyle="#fff";x.lineCap=x.lineJoin="round";x.lineWidth=t.r*2*k;
   x.beginPath();x.moveTo(...at(from));
@@ -336,20 +338,81 @@ function drawStroke(x,k,t,from){                   // k：full 的 1px 等於畫
 function erased(b){
   if(!strokes.length)return b;
   const c=canvas(b.width,b.height),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(b,0,0);
-  for(const t of strokes)drawStroke(x,c.width/src.w,t,0);
+  if(strokes.some(t=>t.ai)){
+    const{inside,edge}=picked(c.width,c.height),im=x.getImageData(0,0,c.width,c.height),d=im.data;
+    for(let i=0,j=0;i<inside.length;i++,j+=4)if(inside[i])d[j]=d[j+1]=d[j+2]=255;else if(!edge[i])d[j]=d[j+1]=d[j+2]=0;
+    x.putImageData(im,0,0);
+  }
+  for(const t of strokes)if(!t.ai)drawStroke(x,c.width/src.w,t,0);
   return c;
+}
+function union(w,h){                               // 把每次點選的範圍疊在一起（透明度＝信心值）
+  const c=canvas(w,h),x=c.getContext("2d",{willReadFrequently:true}),k=w/src.w;x.imageSmoothingQuality="high";
+  for(const t of strokes)if(t.ai)x.drawImage(t.m,(t.r[0]-src.x)*k,(t.r[1]-src.y)*k,t.r[2]*k,t.r[3]*k);
+  return c;
+}
+function picked(w,h){                              // inside：要留的是 0、背景是 255；edge：0 是往內縮後畫輪廓線的位置
+  const key=[w,h,src.x,src.y,...strokes.filter(t=>t.ai).map(t=>t.id)].join();
+  if(cache.pickKey===key)return cache.pick;
+  const p=union(w,h).getContext("2d").getImageData(0,0,w,h).data,a=new Float32Array(w*h);
+  for(let i=0;i<a.length;i++)a[i]=p[i*4+3];
+  const f=blur(a,w,h,SCALE*2.5),m=new Uint8ClampedArray(w*h),small=w*h*.004;   // 模糊後再切，鋸齒會變平滑
+  const flip=()=>{for(let i=0;i<m.length;i++)m[i]=255-m[i]};
+  for(let i=0;i<m.length;i++)m[i]=f[i]>127?0:255;
+  despeckle(m,w,h,small);flip();despeckle(m,w,h,small);          // 去掉零碎的小塊，再補小洞
+  const out=thicken(m,w,h,SCALE*1.5);flip();
+  const edge=out.map((v,i)=>v===0&&m[i]===0?0:255);
+  cache.pickKey=key;return cache.pick={inside:m,edge};
+}
+/* 自動去背：Google MediaPipe 的點選分割模型，在手機上執行，照片不會上傳 */
+const MP="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
+let segmenter=null, picking=false, pickId=0;
+function loadSeg(){
+  return segmenter||(segmenter=(async()=>{
+    const{FilesetResolver,InteractiveSegmenter}=await import(MP+"/vision_bundle.mjs");
+    return InteractiveSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(MP+"/wasm"),{
+      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite",delegate:"CPU"},
+      outputConfidenceMasks:true,outputCategoryMask:false});
+  })().catch(e=>{segmenter=null;throw e}));
+}
+async function autoPick(px,py){                    // px, py：full 的座標
+  if(picking)return;picking=true;
+  const from=src;$("wipeTip").textContent="正在找輪廓…第一次會比較久，請等一下。";
+  try{
+    const seg=await loadSeg();await new Promise(r=>setTimeout(r,30));
+    if(src!==from||step!==3)return;
+    const k=Math.min(1,1024/Math.max(src.w,src.h)),c=canvas(Math.max(1,Math.round(src.w*k)),Math.max(1,Math.round(src.h*k))),x=c.getContext("2d",{willReadFrequently:true});
+    x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(color,src.x,src.y,src.w,src.h,0,0,c.width,c.height);
+    let v,mw,mh;
+    seg.segment(c,{keypoint:{x:clamp((px-src.x)/src.w,0,1),y:clamp((py-src.y)/src.h,0,1)}},r=>{const m=r.confidenceMasks[0];mw=m.width;mh=m.height;v=m.getAsFloat32Array().slice()});
+    const m=canvas(mw,mh),y=m.getContext("2d"),im=y.createImageData(mw,mh);let n=0;
+    for(let i=0;i<v.length;i++){im.data[i*4+3]=v[i]*255;if(v[i]>.5)n++}
+    if(n<v.length*.003){$("wipeTip").textContent="這裡找不到東西，請點別的地方。";return}
+    y.putImageData(im,0,0);strokes.push({ai:true,id:++pickId,m,r:[src.x,src.y,src.w,src.h]});
+    if(tool==="erase"){await render();wipeTip()}
+  }catch(e){
+    console.error(e);
+    if(tool==="erase"&&src===from){opt.wipe="keep";await render();wipeTip();$("wipeTip").textContent="自動去背開不起來（可能是網路或手機太舊）。請用手指把要留的地方圈一圈。"}
+  }finally{picking=false}
+}
+function drawPicked(){                             // 自動模式：看彩色照片，沒選到的變暗
+  const k=Math.min(1,900/Math.max(src.w,src.h)),c=$("paint"),x=c.getContext("2d");c.width=Math.max(1,Math.round(src.w*k));c.height=Math.max(1,Math.round(src.h*k));
+  x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(color,src.x,src.y,src.w,src.h,0,0,c.width,c.height);
+  if(!strokes.some(t=>t.ai))return;
+  const s=canvas(c.width,c.height),y=s.getContext("2d");y.fillStyle="rgba(0,0,0,.72)";y.fillRect(0,0,s.width,s.height);
+  y.globalCompositeOperation="destination-out";y.drawImage(union(c.width,c.height),0,0);x.drawImage(s,0,0);
 }
 function binary(c){
   const x=c.getContext("2d"),im=x.getImageData(0,0,c.width,c.height),d=im.data;
   for(let i=0;i<d.length;i+=4){d[i]=d[i+1]=d[i+2]=d[i]<128?0:255;d[i+3]=255}
   x.putImageData(im,0,0);return c;
 }
-function refit(c,h,maxW){                          // 擦掉後裁掉空白，再放大回原本高度
+function refit(c,h,maxW,crop){                          // 擦掉後裁掉空白，再放大回原本高度
   const w=c.width,d=c.getContext("2d").getImageData(0,0,w,c.height).data;
   let l=w,r=-1,t=c.height,b=-1;
   for(let y=0,i=0;y<c.height;y++)for(let x=0;x<w;x++,i+=4)if(d[i]<128){if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;b=y}
   if(r<0)return c;
-  const iw=r-l+1,ih=b-t+1,k=Math.min(h/ih,maxW/iw),o=paper(Math.max(1,Math.round(iw*k)),Math.max(1,Math.round(ih*k))),x=o.getContext("2d");
+  const iw=r-l+1,ih=b-t+1,k=crop?1:Math.min(h/ih,maxW/iw),o=paper(Math.max(1,Math.round(iw*k)),Math.max(1,Math.round(ih*k))),x=o.getContext("2d");
   x.imageSmoothingQuality="high";x.drawImage(c,l,t,iw,ih,0,0,o.width,o.height);return o;
 }
 function paper(w,h){const c=canvas(Math.max(1,Math.round(w)),Math.max(1,Math.round(h))),x=c.getContext("2d",{willReadFrequently:true});x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.fillStyle=x.strokeStyle="#000";return c}
@@ -380,7 +443,7 @@ function compose(){
   const ih=below&&th?H-th-gap:H,iw=W-qs-side,h=Math.max(8,Math.round(ih/SCALE));
   // 圖
   let im=erased(base(h,Math.floor(iw/SCALE)));
-  if(strokes.length&&opt.mode!=="photo")im=refit(im,h*SCALE,iw);
+  if(strokes.length)im=refit(im,h*SCALE,iw,opt.mode==="photo");
   if(opt.frame==="circle")im=circle(im,h*SCALE);
   const cw=below?Math.max(im.width,tw):im.width+side,one=paper(cw+qs+2*pad,boxed?P:Math.max(below?im.height+(th?gap+th:0):Math.max(im.height,th),qs)),x=one.getContext("2d");
   const cy=one.height/2,top=below?cy-(im.height+(th?gap+th:0))/2:cy-im.height/2;
@@ -434,6 +497,7 @@ async function draw(){
   for(const id of["dark","thick"])$(id).value=opt[id];
   $("thickBox").hidden=$("cleanBox").hidden=opt.mode==="photo";$("textBox").hidden=!opt.text;$("undo").disabled=$("restore").disabled=!strokes.length;
   const my=++seq;
+  if(tool==="erase"&&opt.wipe==="auto"){drawPicked();return}
   if(tool==="erase"){const b=erased(base(Math.round(TAPES[opt.tape]*DOTS),Math.round(MAX_MM*DOTS))),c=$("paint");c.width=b.width;c.height=b.height;c.getContext("2d").drawImage(b,0,0);return}
   const{c,notes}=compose(),b=await new Promise(r=>c.toBlob(r,"image/png"));
   if(my!==seq)return;
@@ -465,7 +529,7 @@ function turn(){                                   // 依角度重畫整張圖�
   const q=turns%2,w=q?orig.height:orig.width,h=q?orig.width:orig.height,a=$("tilt").value*Math.PI/180;
   const k=Math.cos(a)+Math.abs(Math.sin(a))*Math.max(w/h,h/w),c=canvas(w,h),x=c.getContext("2d");
   x.translate(w/2,h/2);x.rotate(a+turns*Math.PI/2);x.scale(k,k);x.drawImage(orig,-orig.width/2,-orig.height/2);
-  full=readGray(c);strokes=[];
+  full=readGray(c);color=c;strokes=[];
   const z=900/Math.max(w,h);shot=canvas(Math.max(1,Math.round(w*z)),Math.max(1,Math.round(h*z)));shot.getContext("2d").drawImage(c,0,0,shot.width,shot.height);
   const W=$("crop").width=shot.width,H=$("crop").height=shot.height;
   box=guess(full)==="line"?[0,0,W,H]:[W*.1,H*.1,W*.9,H*.9];   // 四邊留一點，角才好抓
@@ -536,10 +600,14 @@ for(const id of PRESS)$(id).onclick=e=>{
   opt[id]=v==="true"?true:v==="false"?false:isNaN(v)?v:+v;
   if(id==="mode")opt.clean=v==="art"?1:0;
   if(id==="tape")try{localStorage.setItem("tape",v)}catch(e){}
-  if(id!=="brush"&&id!=="wipe")render();else for(const o of $(id).children)o.setAttribute("aria-pressed",o===b);
+  if(id!=="brush")render();else for(const o of $(id).children)o.setAttribute("aria-pressed",o===b);
   if(id==="wipe")wipeTip();
 };
-function wipeTip(){$("brush").hidden=opt.wipe==="keep";$("wipeTip").textContent=opt.wipe==="keep"?"在上面的圖，用手指把要留的地方圈一圈。":"在上面的圖，用手指塗掉不要的地方。"}
+function wipeTip(){
+  $("brush").hidden=opt.wipe!=="rub";
+  $("wipeTip").textContent={auto:"亮的會留下，暗的會去掉。少了什麼，就點一下它。",keep:"用手指把要留的地方圈一圈。",rub:"用手指塗掉不要的地方。"}[opt.wipe];
+  if(opt.wipe==="auto"&&tool==="erase"){if(!strokes.length)autoPick(src.x+src.w/2,src.y+src.h/2);else loadSeg().catch(()=>{})}
+}
 let busy=false,again=false;
 async function live(){                             // 拉的時候一直更新；還在算就等算完再補最後一次
   again=true;if(busy)return;busy=true;
@@ -557,6 +625,7 @@ $("text").oninput=$("qr").oninput=()=>{clearTimeout(typing);typing=setTimeout(ty
   const show=e=>{ring.hidden=false;ring.style.left=e.clientX+"px";ring.style.top=e.clientY+"px";ring.style.width=ring.style.height=opt.brush*2+"px"};
   c.onpointerdown=e=>{
     if(!e.isPrimary)return;
+    if(opt.wipe==="auto"){autoPick(...at(e));return}
     c.setPointerCapture(e.pointerId);cur={r:opt.brush*src.w/c.getBoundingClientRect().width,p:[at(e)]};strokes.push(cur);
     if(opt.wipe==="keep"){cur.keep=true;return}
     drawStroke(c.getContext("2d"),c.width/src.w,cur,0);show(e);
