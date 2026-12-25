@@ -344,8 +344,12 @@ function drawStroke(x,k,t,from){                   // k：full 的 1px 等於畫
   x.stroke();
 }
 function erased(b){
-  if(!strokes.length)return b;
+  if(!strokes.length&&!quad)return b;
   const c=canvas(b.width,b.height),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(b,0,0);
+  if(quad){                                        // 拉正後照片外面是空白，把照片的邊線擦掉
+    const k=c.width/src.w;x.fillStyle=x.strokeStyle="#fff";x.lineWidth=SCALE*12;x.beginPath();
+    quad.forEach(([u,v],i)=>x[i?"lineTo":"moveTo"]((u-src.x)*k,(v-src.y)*k));x.closePath();x.stroke();x.rect(-9,-9,c.width+18,c.height+18);x.fill("evenodd");
+  }
   if(strokes.some(t=>t.ai)){
     const{inside,edge}=picked(c.width,c.height),im=x.getImageData(0,0,c.width,c.height),d=im.data;
     for(let i=0,j=0;i<inside.length;i++,j+=4)if(inside[i])d[j]=d[j+1]=d[j+2]=255;else if(!edge[i])d[j]=d[j+1]=d[j+2]=0;
@@ -536,7 +540,7 @@ function compose(){
   const ih=below&&th?H-th-gap:H,iw=W-qs-side,h=Math.max(8,Math.round(ih/SCALE));
   // 圖
   let im=erased(base(h,Math.floor(iw/SCALE)));
-  if(strokes.length)im=refit(im,h*SCALE,iw,opt.mode==="photo");
+  if(strokes.length||quad)im=refit(im,h*SCALE,iw,opt.mode==="photo");
   if(opt.frame==="circle")im=circle(im,h*SCALE);
   const cw=below?Math.max(im.width,tw):im.width+side,one=paper(cw+qs+pl+pr,boxed?P:Math.max(below?im.height+(th?gap+th:0):Math.max(im.height,th),qs)),x=one.getContext("2d");
   if(boxed)drawFrame(x,opt.frame,one.width,one.height,SCALE);
@@ -558,7 +562,7 @@ function compose(){
 /* ---------- 畫面 ---------- */
 const PRESS=["mode","pos","size","frame","tape","copies","clean","invert","brush","wipe"];
 function go(n){
-  step=n;for(const i of[0,1,2,3])$("s"+i).hidden=i!==n;$("bar").hidden=n<2;$("msg").textContent="";
+  step=n;hold=null;for(const i of[0,1,2,3])$("s"+i).hidden=i!==n;$("bar").hidden=n<2;$("msg").textContent="";
   if(n===2){$("go").textContent="下一步";$("tip").textContent="";drawCrop()}
   if(n===3)pick("style");
   if(n===1)showLast();
@@ -616,7 +620,7 @@ $("file").onchange=async e=>{
   const f=e.target.files[0];if(!f)return;e.target.value="";
   $("msg").textContent="照片打開中…";
   try{
-    await openPhoto(f);turn();opt.mode=guess(full);opt.clean=opt.mode==="art"?1:0;
+    await openPhoto(f);hold=null;turn();opt.mode=guess(full);opt.clean=opt.mode==="art"?1:0;
     if(opt.mode==="art")autoMake();else{applyCrop();go(3)}   // 圖案、文字本來就是白底，不用去背
   }catch(err){console.error(err);$("msg").textContent="這張照片打不開，請換一張。"}
 };
@@ -649,7 +653,7 @@ $("lastGo").onclick=async()=>{
   try{
     const f=await store("readonly",s=>s.get("photo")),t=await store("readonly",s=>s.get("set"));
     await openPhoto(new Blob([f.data],{type:f.type}));saved=photo;
-    turns=t.turns;$("tilt").value=t.tilt;turn();Object.assign(opt,t.opt);$("text").value=opt.text;$("qr").value=opt.qr;
+    turns=t.turns;$("tilt").value=t.tilt;hold=null;turn();Object.assign(opt,t.opt);$("text").value=opt.text;$("qr").value=opt.qr;
     box=t.box;boxed0=t.boxed0;
     strokes=t.strokes.map(q=>{if(!q.ai)return q;const m=canvas(q.m.width,q.m.height);m.getContext("2d").putImageData(q.m,0,0);pickId=Math.max(pickId,q.id);return{...q,m}});
     applyCrop();go(3);
@@ -661,17 +665,29 @@ $("toS1").onclick=()=>go(1);
 $("manual").onclick=()=>{job++;strokes=[];go(2)};
 
 /* 第 2 步：轉正、框範圍 */
-function turn(){                                   // 依角度重畫整張圖，稍微放大讓四角不留白
-  const q=turns%2,w=q?orig.height:orig.width,h=q?orig.width:orig.height,a=$("tilt").value*Math.PI/180;
-  const k=Math.cos(a)+Math.abs(Math.sin(a))*Math.max(w/h,h/w),c=canvas(w,h),x=c.getContext("2d");
-  x.translate(w/2,h/2);x.rotate(a+turns*Math.PI/2);x.scale(k,k);x.drawImage(orig,-orig.width/2,-orig.height/2);
-  full=readGray(c);color=c;strokes=[];
-  const z=900/Math.max(w,h);shot=canvas(Math.max(1,Math.round(w*z)),Math.max(1,Math.round(h*z)));shot.getContext("2d").drawImage(c,0,0,shot.width,shot.height);
-  const W=$("crop").width=shot.width,H=$("crop").height=shot.height;
-  box=guess(full)==="line"?[0,0,W,H]:[W*.1,H*.1,W*.9,H*.9];   // 四邊留一點，角才好抓
+let hold=null, quad=null, shown=0;                          // hold：轉之前的框；quad：轉歪後照片的四個角（full 的座標）
+const angle=()=>turns*Math.PI/2+$("tilt").value*Math.PI/180;
+function turn(quick){                              // 依角度重畫，畫布跟著變大，照片不會被切到；quick：只更新預覽
+  const a=angle(),cs=Math.cos(a),sn=Math.sin(a),w=orig.width,h=orig.height,W=Math.max(1,Math.round(w*Math.abs(cs)+h*Math.abs(sn))),H=Math.max(1,Math.round(w*Math.abs(sn)+h*Math.abs(cs))),z=900/Math.max(W,H);
+  const put=(c,k)=>{const x=c.getContext("2d");x.imageSmoothingQuality="high";x.translate(c.width/2,c.height/2);x.rotate(a);x.scale(k,k);x.drawImage(orig,-w/2,-h/2);return c};
+  const spin=(x,y,t)=>[x*Math.cos(t)-y*Math.sin(t),x*Math.sin(t)+y*Math.cos(t)];
+  if(!quick){
+    color=put(canvas(W,H),1);full=readGray(color);strokes=[];
+    quad=+$("tilt").value?[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>{const p=spin(x*w/2,y*h/2,a);return[p[0]+W/2,p[1]+H/2]}):null;
+  }
+  shot=paper(W*z,H*z);put(shot,z);const X=$("crop").width=shot.width,Y=$("crop").height=shot.height;
+  shown=a;
+  if(!hold)box=guess(full)==="line"?[0,0,X,Y]:[X*.1,Y*.1,X*.9,Y*.9];   // 四邊留一點，角才好抓
+  else if(hold.all)box=[0,0,X,Y];
+  else{                                            // 原本框住的東西，轉完還是全部在框裡
+    const[l,t,r,b]=hold.box,p=[[l,t],[r,t],[r,b],[l,b]].map(([x,y])=>spin((x-hold.w/2)/hold.z*z,(y-hold.h/2)/hold.z*z,a-hold.a)),u=p.map(q=>q[0]+X/2),v=p.map(q=>q[1]+Y/2);
+    box=[Math.max(0,Math.min(...u)),Math.max(0,Math.min(...v)),Math.min(X,Math.max(...u)),Math.min(Y,Math.max(...v))];
+  }
 }
-$("rot").onclick=()=>{turns=(turns+1)%4;turn();drawCrop()};
-$("tilt").onchange=()=>{const b=box,w=shot.width;turn();if(shot.width===w)box=b;drawCrop()};
+const grip=()=>{hold=hold||{box:box.slice(),a:shown,w:shot.width,h:shot.height,z:shot.width/full.w,all:isWhole()}};
+$("rot").onclick=()=>{grip();turns=(turns+1)%4;turn();drawCrop()};
+$("tilt").oninput=()=>{grip();turn(true);drawCrop()};
+$("tilt").onchange=()=>{grip();turn();drawCrop()};
 const isWhole=()=>!box||(box[0]<=0&&box[1]<=0&&box[2]>=shot.width&&box[3]>=shot.height);
 function drawCrop(){                               // box：[左,上,右,下]
   const c=$("crop"),x=c.getContext("2d");x.drawImage(shot,0,0);
@@ -721,10 +737,10 @@ function applyCrop(){
       if(grab[0]===0)n[0]=clamp(old[0]+dx,0,Math.max(0,old[2]-mw));if(grab[0]===1)n[2]=clamp(old[2]+dx,Math.min(W,old[0]+mw),W);
       if(grab[1]===0)n[1]=clamp(old[1]+dy,0,Math.max(0,old[3]-mh));if(grab[1]===1)n[3]=clamp(old[3]+dy,Math.min(H,old[1]+mh),H);
     }
-    box=n;drawCrop();
+    box=n;hold=null;drawCrop();
   };
   c.onpointerup=c.onpointercancel=e=>{if(!from||!e.isPrimary)return;from=null};
-  $("whole").onclick=()=>{box=[0,0,c.width,c.height];drawCrop()};
+  $("whole").onclick=()=>{box=[0,0,c.width,c.height];hold=null;drawCrop()};
   addEventListener("resize",()=>{if(step===2)drawCrop()});
 }
 
