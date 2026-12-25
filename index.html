@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>標籤圖片轉換</title>
+<style>
+:root{--bg:#f3f4f2;--card:#fff;--ink:#20241f;--sub:#667064;--line:#d5dad2;--on:#1f6b4a;--onink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#171a17;--card:#222622;--ink:#eef1ec;--sub:#a3ada0;--line:#3b423a;--on:#5cc194;--onink:#0d1a13}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:560px;margin:auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 4px}
+p{margin:0 0 14px;color:var(--sub);font-size:14px}
+button,.pick{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+.pick,.main{display:flex;align-items:center;justify-content:center;width:100%;background:var(--on);border-color:var(--on);color:var(--onink);font-weight:600}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input[type=file]:focus-visible+.pick,button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+.view{background:#bdc2ba;border-radius:8px;padding:14px;margin:16px 0 6px;text-align:center;overflow-x:auto}
+.view img{max-width:100%;max-height:45vh;background:#fff;vertical-align:middle}
+.row{display:flex;gap:8px;margin:6px 0 14px}
+.row button{flex:1;padding:0 4px}
+.row button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
+label,.cap{display:block;font-weight:600;font-size:14px}
+input[type=range]{width:100%;height:36px;accent-color:var(--on)}
+#crop{max-width:100%;max-height:40vh;border-radius:8px;touch-action:none;cursor:crosshair;display:block;margin:6px auto}
+#msg{color:var(--ink);min-height:1.6em;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>標籤圖片轉換</h1>
+<p>把圖片轉成標籤機印得清楚的純黑白圖。圖片只在你的手機上處理，不會上傳。</p>
+<input type="file" id="file" accept="image/*"><label class="pick" for="file">選擇圖片</label>
+<p id="msg" role="status"></p>
+<section id="tool" hidden>
+  <span class="cap">在圖上拖曳，框出要印的範圍</span>
+  <canvas id="crop"></canvas>
+  <div class="row"><button id="whole">用整張圖</button></div>
+  <div class="view"><img id="out" alt="轉換後的標籤圖"></div>
+  <p>也可以長按圖片儲存。</p>
+  <span class="cap">圖片類型</span>
+  <div class="row" id="mode"><button data-v="line">文字線稿</button><button data-v="art">插畫</button><button data-v="photo">網點</button><button id="inv" aria-pressed="false">黑白反轉</button></div>
+  <label for="dark">濃淡</label><input type="range" id="dark" min="-3" max="3" value="0">
+  <div id="thickBox"><label for="thick">線條加粗</label><input type="range" id="thick" min="0" max="4" value="0"></div>
+  <span class="cap">標籤帶寬（mm）</span>
+  <div class="row" id="tape"><button data-v="24">24</button><button data-v="18">18</button><button data-v="12">12</button><button data-v="9">9</button><button data-v="6">6</button></div>
+  <button class="main" id="save">儲存圖片</button>
+</section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const DOTS=360/25.4, SCALE=4, MAX_MM=250;          // 長度上限：避免超過 iPhone 的畫布大小限制
+const TAPES={24:18,18:12,12:9,9:6,6:4};            // 帶寬 → 估計可印高度（mm）
+const opt={mode:"line",invert:false,dark:0,thick:0,tape:24};
+let full=null, shot=null, box=null, src=null, blob=null, seq=0;                    // full：整張灰階圖 {w,h,d}；src：框選並裁好邊的
+
+const canvas=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+function toCanvas(g){
+  const c=canvas(g.w,g.h),x=c.getContext("2d"),im=x.createImageData(g.w,g.h);
+  for(let i=0,j=0;i<g.d.length;i++,j+=4){im.data[j]=im.data[j+1]=im.data[j+2]=g.d[i];im.data[j+3]=255}
+  x.putImageData(im,0,0);return c;
+}
+function resize(g,w,h){
+  let c=toCanvas(g);
+  for(;;){                                         // 縮小時每次最多一半，避免細線消失
+    const nw=Math.max(w,Math.ceil(c.width/2)),nh=Math.max(h,Math.ceil(c.height/2));
+    const last=nw===w&&nh===h, tw=c.width>w?nw:w, th=c.height>h?nh:h;
+    const n=canvas(tw,th),x=n.getContext("2d",{willReadFrequently:true});
+    x.imageSmoothingQuality="high";x.drawImage(c,0,0,tw,th);c=n;
+    if(last||(tw===w&&th===h))break;
+  }
+  const p=c.getContext("2d").getImageData(0,0,w,h).data,d=new Uint8ClampedArray(w*h);
+  for(let i=0;i<d.length;i++)d[i]=p[i*4];
+  return{w,h,d};
+}
+function readGray(img){
+  const k=Math.min(1,3000/Math.max(img.naturalWidth,img.naturalHeight));
+  const w=Math.max(1,Math.round(img.naturalWidth*k)),h=Math.max(1,Math.round(img.naturalHeight*k));
+  const x=canvas(w,h).getContext("2d");x.drawImage(img,0,0,w,h);
+  const p=x.getImageData(0,0,w,h).data,d=new Uint8ClampedArray(w*h);
+  let min=255,minA=255;
+  for(let i=0,j=0;i<d.length;i++,j+=4){
+    const a=p[j+3]/255;
+    d[i]=(p[j]*.299+p[j+1]*.587+p[j+2]*.114)*a+255*(1-a);
+    if(d[i]<min)min=d[i]; if(p[j+3]<minA)minA=p[j+3];
+  }
+  if(min>200&&minA<50)for(let i=0;i<d.length;i++)d[i]=255-p[i*4+3];   // 透明底的白色圖案
+  return{w,h,d};
+}
+function trim(g){
+  const{w,h,d}=g,c=[d[0],d[w-1],d[(h-1)*w],d[w*h-1]].sort((a,b)=>a-b);
+  if(c[3]-c[0]>30)return g;
+  let l=w,r=-1,t=h,b=-1;
+  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++)if(Math.abs(d[i]-c[1])>30){if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;b=y}
+  if(r<0)return g;
+  const nw=r-l+1,nh=b-t+1,o=new Uint8ClampedArray(nw*nh);
+  for(let y=0;y<nh;y++)o.set(d.subarray((t+y)*w+l,(t+y)*w+l+nw),y*nw);
+  return{w:nw,h:nh,d:o};
+}
+function hist(d){const H=new Array(256).fill(0);for(const v of d)H[v]++;return H}
+function contrast(d,cut){
+  const H=hist(d),n=d.length*cut;let lo=0,hi=255,s=0;
+  while(lo<255&&(s+=H[lo])<=n)lo++; s=0; while(hi>0&&(s+=H[hi])<=n)hi--;
+  if(hi>lo)for(let i=0;i<d.length;i++)d[i]=(d[i]-lo)*255/(hi-lo);
+  return d;
+}
+function guess(g){
+  const H=hist(contrast(g.d.slice(),.01));let m=0;for(let i=50;i<206;i++)m+=H[i];
+  return m>.3*g.d.length?"art":"line";
+}
+function otsu(d){
+  const H=hist(d),n=d.length;let all=0,w=0,s=0,best=-1,a=128,b=128;
+  H.forEach((c,i)=>all+=c*i);
+  for(let t=0;t<256;t++){w+=H[t];s+=t*H[t];if(!w||w===n)continue;
+    const v=w*(n-w)*(s/w-(all-s)/(n-w))**2;
+    if(v>best*(1+1e-9)){best=v;a=b=t}else if(v>=best*(1-1e-9))b=t}
+  return(a+b)>>1;
+}
+function thicken(d,w,h,r){                          // 黑色往四周擴 r 個像素
+  const o=new Uint8ClampedArray(d.length).fill(255);
+  for(let y=0;y<h;y++){let last=-1e9;const k=y*w;
+    for(let x=0;x<w;x++){if(!d[k+x])last=x;if(x-last<=r)o[k+x]=0}last=1e9;
+    for(let x=w-1;x>=0;x--){if(!d[k+x])last=x;if(last-x<=r)o[k+x]=0}}
+  const q=new Uint8ClampedArray(d.length).fill(255);
+  for(let x=0;x<w;x++){let last=-1e9;
+    for(let y=0;y<h;y++){if(!o[y*w+x])last=y;if(y-last<=r)q[y*w+x]=0}last=1e9;
+    for(let y=h-1;y>=0;y--){if(!o[y*w+x])last=y;if(last-y<=r)q[y*w+x]=0}}
+  return q;
+}
+function blur(a,w,h,sig){                           // 三次方框模糊近似高斯（Safari 不支援 canvas filter）
+  const r=Math.max(1,Math.round((Math.sqrt(4*sig*sig+1)-1)/2)),n=2*r+1;let s=a,o;
+  for(let k=0;k<3;k++){
+    o=new Float32Array(a.length);
+    for(let y=0;y<h;y++){const q=y*w;let t=0;for(let i=-r;i<=r;i++)t+=s[q+clamp(i,0,w-1)];
+      for(let x=0;x<w;x++){o[q+x]=t/n;t+=s[q+Math.min(w-1,x+r+1)]-s[q+Math.max(0,x-r)]}}
+    s=o;o=new Float32Array(a.length);
+    for(let x=0;x<w;x++){let t=0;for(let i=-r;i<=r;i++)t+=s[clamp(i,0,h-1)*w+x];
+      for(let y=0;y<h;y++){o[y*w+x]=t/n;t+=s[Math.min(h-1,y+r+1)*w+x]-s[Math.max(0,y-r)*w+x]}}
+    s=o;
+  }
+  return s;
+}
+function art(g,w,h,o){                             // 強調明暗交界，把照片變成實心線條
+  const r=resize(g,w*2,h*2),d=r.d;contrast(d,.01);
+  const a=Float32Array.from(d),b1=blur(a,r.w,r.h,3),b2=blur(a,r.w,r.h,4.8),lim=(.25+o.dark*.08)*255;
+  for(let i=0;i<d.length;i++){const v=(19*b1[i]-18*b2[i]-lim)*2+128;d[i]=o.invert?255-v:v}
+  return resize(r,w*SCALE,h*SCALE);
+}
+function dither(g){
+  const{w,h}=g,f=Float32Array.from(g.d),o=new Uint8ClampedArray(w*h);
+  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
+    const v=f[i]<128?0:255,e=f[i]-v;o[i]=v;
+    if(x+1<w)f[i+1]+=e*7/16;
+    if(y+1<h){if(x)f[i+w-1]+=e*3/16;f[i+w]+=e*5/16;if(x+1<w)f[i+w+1]+=e/16}
+  }
+  return{w,h,d:o};
+}
+function convert(g,o){
+  let h=Math.round(TAPES[o.tape]*DOTS),w=Math.max(1,Math.round(g.w*h/g.h));const mw=Math.round(MAX_MM*DOTS);
+  if(w>mw){h=Math.max(1,Math.round(h*mw/w));w=mw}
+  if(o.mode!=="photo"){
+    const isArt=o.mode==="art",r=isArt?art(g,w,h,o):resize(g,w*SCALE,h*SCALE),d=r.d;
+    if(!isArt){if(o.invert)for(let i=0;i<d.length;i++)d[i]=255-d[i];contrast(d,0)}
+    const t=isArt?127:clamp(otsu(d)+o.dark*25,5,250);
+    for(let i=0;i<d.length;i++)d[i]=d[i]<=t?0:255;
+    return toCanvas(o.thick?{w:r.w,h:r.h,d:thicken(d,r.w,r.h,o.thick*SCALE/2)}:r);
+  }
+  // 網點以 2 點為單位，太細會被 App 縮放弄糊
+  const r=resize(g,Math.max(1,w>>1),Math.max(1,h>>1)),d=r.d,gm=.8*1.35**o.dark;
+  if(o.invert)for(let i=0;i<d.length;i++)d[i]=255-d[i];
+  contrast(d,.01);
+  for(let i=0;i<d.length;i++)d[i]=255*(d[i]/255)**gm;
+  const s=toCanvas(dither(r)),c=canvas(s.width*SCALE*2,s.height*SCALE*2),x=c.getContext("2d");
+  x.imageSmoothingEnabled=false;x.drawImage(s,0,0,c.width,c.height);return c;
+}
+async function render(){
+  if(!src)return;
+  document.querySelectorAll("#mode [data-v],#tape [data-v]").forEach(b=>b.setAttribute("aria-pressed",String(opt[b.parentNode.id])===b.dataset.v));
+  $("inv").setAttribute("aria-pressed",opt.invert);$("thickBox").hidden=opt.mode==="photo";
+  const my=++seq,c=convert(src,opt),b=await new Promise(r=>c.toBlob(r,"image/png"));
+  if(my!==seq)return;
+  if(!b){$("msg").textContent="圖片太大，這支手機處理不了，請先縮小。";return}
+  blob=b;
+  const f=new FileReader();f.onload=()=>{if(my===seq)$("out").src=f.result};f.readAsDataURL(b);  // data URL 才能長按儲存
+}
+function drawCrop(){
+  const c=$("crop"),x=c.getContext("2d");x.drawImage(shot,0,0);
+  if(!box)return;
+  const[l,t,w,h]=box;x.fillStyle="rgba(0,0,0,.55)";
+  x.fillRect(0,0,c.width,t);x.fillRect(0,t+h,c.width,c.height);x.fillRect(0,t,l,h);x.fillRect(l+w,t,c.width,h);
+}
+function applyCrop(){
+  let g=full;
+  if(box){
+    const k=full.w/shot.width,l=Math.floor(box[0]*k),t=Math.floor(box[1]*k);
+    const w=Math.min(full.w-l,Math.round(box[2]*k)),h=Math.min(full.h-t,Math.round(box[3]*k)),d=new Uint8ClampedArray(w*h);
+    for(let y=0;y<h;y++)d.set(full.d.subarray((t+y)*full.w+l,(t+y)*full.w+l+w),y*w);
+    g={w,h,d};
+  }
+  src=trim(g);
+}
+{
+  let from=null;const c=$("crop");
+  const at=e=>{const r=c.getBoundingClientRect();return[clamp((e.clientX-r.left)*c.width/r.width,0,c.width),clamp((e.clientY-r.top)*c.height/r.height,0,c.height)]};
+  c.onpointerdown=e=>{from=at(e);c.setPointerCapture(e.pointerId)};
+  c.onpointermove=e=>{if(!from)return;const p=at(e);box=[Math.min(from[0],p[0]),Math.min(from[1],p[1]),Math.abs(p[0]-from[0]),Math.abs(p[1]-from[1])];drawCrop()};
+  c.onpointerup=c.onpointercancel=()=>{if(!from)return;from=null;if(box&&(box[2]<15||box[3]<15))box=null;drawCrop();applyCrop();render()};
+  $("whole").onclick=()=>{box=null;drawCrop();applyCrop();render()};
+}
+$("file").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;e.target.value="";
+  $("msg").textContent="處理中…";
+  const u=URL.createObjectURL(f),img=new Image();
+  try{
+    await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=u});
+    full=readGray(img);box=null;
+    const k=Math.min(1,900/Math.max(full.w,full.h));
+    shot=canvas(Math.max(1,Math.round(full.w*k)),Math.max(1,Math.round(full.h*k)));shot.getContext("2d").drawImage(img,0,0,shot.width,shot.height);
+    $("crop").width=shot.width;$("crop").height=shot.height;drawCrop();applyCrop();
+    Object.assign(opt,{mode:guess(src),invert:false,dark:0,thick:0});$("dark").value=$("thick").value=0;
+    $("tool").hidden=false;await render();$("msg").textContent="";
+  }catch(err){console.error(err);$("msg").textContent="這張圖打不開，請換成 JPG 或 PNG。"}
+  finally{URL.revokeObjectURL(u)}
+};
+for(const id of["mode","tape"])$(id).onclick=e=>{const v=e.target.dataset.v;if(v){opt[id]=id==="tape"?+v:v;render()}};
+$("inv").onclick=()=>{opt.invert=!opt.invert;render()};
+for(const id of["dark","thick"])$(id).onchange=e=>{opt[id]=+e.target.value;render()};
+$("save").onclick=async()=>{
+  if(!blob)return;
+  const file=new File([blob],`label_${opt.tape}mm.png`,{type:"image/png"});
+  if(matchMedia("(pointer:coarse)").matches&&navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name==="AbortError")return}
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=file.name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  $("msg").textContent="已下載。如果沒有反應，請長按圖片儲存，或改用 Safari、Chrome 開啟。";
+};
+</script>
+</body>
+</html>
