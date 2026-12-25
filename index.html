@@ -2,62 +2,132 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>標籤圖片轉換</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>照片變標籤</title>
 <style>
-:root{--bg:#f3f4f2;--card:#fff;--ink:#20241f;--sub:#667064;--line:#d5dad2;--on:#1f6b4a;--onink:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#171a17;--card:#222622;--ink:#eef1ec;--sub:#a3ada0;--line:#3b423a;--on:#5cc194;--onink:#0d1a13}}
+:root{--bg:#f3f4f2;--card:#fff;--ink:#20241f;--sub:#5c665a;--line:#cfd5cc;--on:#1f6b4a;--onink:#fff;--soft:#e0ece5}
+@media(prefers-color-scheme:dark){:root{--bg:#171a17;--card:#242924;--ink:#eef1ec;--sub:#a9b3a6;--line:#434b42;--on:#5cc194;--onink:#0d1a13;--soft:#24382e}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{overscroll-behavior:none}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif}
-main{max-width:560px;margin:auto;padding:20px 16px 40px}
-h1{font-size:22px;margin:0 0 4px}
-p{margin:0 0 14px;color:var(--sub);font-size:14px}
-button,.pick{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
-.pick,.main{display:flex;align-items:center;justify-content:center;width:100%;background:var(--on);border-color:var(--on);color:var(--onink);font-weight:600}
-input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
-input[type=file]:focus-visible+.pick,button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--on);outline-offset:2px}
-.view{background:#bdc2ba;border-radius:8px;padding:14px;margin:16px 0 6px;text-align:center;overflow-x:auto}
-.view img{max-width:100%;max-height:45vh;background:#fff;vertical-align:middle}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;touch-action:manipulation}
+main{max-width:560px;margin:auto;padding:14px 16px calc(120px + env(safe-area-inset-bottom))}
+h1{font-size:24px;line-height:1.3;margin:4px 0 10px}
+p{margin:0 0 12px;color:var(--sub);font-size:16px}
+button,.big{font:inherit;min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;padding:0 6px}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
+.big{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;font-size:21px;font-weight:700;background:var(--on);border-color:var(--on);color:var(--onink)}
+.back{border:0;background:none;color:var(--on);padding:0;min-height:44px}
+:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#file:focus-visible+.big{outline:3px solid var(--on);outline-offset:3px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.bar>div{max-width:528px;margin:auto}
+.bar p{margin:6px 0 0;text-align:center;font-size:15px}
+#s1{padding-top:12vh}
+#s1 ol{padding-left:1.3em;margin:26px 0 0;color:var(--sub)}
+#line{display:block;margin:0 0 20px;padding:12px 14px;border-radius:10px;background:var(--soft);color:var(--ink)}
+#crop,#paint{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#crop{display:block;max-width:100%;max-height:52vh;margin:0 auto 12px;border-radius:8px;cursor:move}
+.view{background:#bdc2ba;border-radius:10px;padding:12px;text-align:center;overflow-x:auto}
+.view img,#paint{max-width:100%;max-height:27vh;background:#fff;vertical-align:middle}
+.view.real img{max-width:none;max-height:none}
+#paint{cursor:crosshair;max-height:46vh}
+#ring{position:fixed;border:2px solid #d33;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%)}
+.under{display:flex;justify-content:space-between;align-items:center;margin:2px 0 8px;font-size:15px;color:var(--sub)}
+.under button{border:0;background:none;color:var(--on);min-height:44px;font-size:15px;text-decoration:underline}
 .row{display:flex;gap:8px;margin:6px 0 14px}
-.row button{flex:1;padding:0 4px}
-.row button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
-label,.cap{display:block;font-weight:600;font-size:14px}
-input[type=range]{width:100%;height:36px;accent-color:var(--on)}
-#crop{max-width:100%;max-height:55vh;border-radius:8px;touch-action:none;cursor:move;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:block;margin:6px auto;width:auto}
-#msg{color:var(--ink);min-height:1.6em;margin-top:10px}
+.row>*{flex:1;min-width:0}
+#tools{gap:5px;margin-bottom:12px}
+#tools button{padding:0;font-size:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 14px 4px}
+.cap{display:block;font-weight:700;font-size:16px}
+.styles button{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;padding:8px 4px;font-size:16px}
+.styles canvas{max-width:100%;height:60px;object-fit:contain;background:#fff;border-radius:4px}
+textarea,input[type=text]{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:none;margin:6px 0 12px}
+input[type=range]{width:100%;height:40px;accent-color:var(--on)}
+#msg{color:var(--ink);font-weight:600;min-height:0;margin:0 0 10px}
+#msg:empty{display:none}
 </style>
 </head>
 <body>
 <main>
-<h1>標籤圖片轉換</h1>
-<p>把圖片轉成標籤機印得清楚的純黑白圖。圖片只在你的手機上處理，不會上傳。</p>
-<input type="file" id="file" accept="image/*"><label class="pick" for="file">選擇圖片</label>
 <p id="msg" role="status"></p>
-<section id="tool" hidden>
-  <span class="cap">拉四個角調整範圍，按住框內可以移動</span>
+
+<section id="s1">
+  <a id="line" href="?openExternalBrowser=1" hidden><b>先點這裡</b>，改用手機的瀏覽器開，照片才存得進相簿。</a>
+  <h1>把照片變成標籤貼紙</h1>
+  <p>照片只在你的手機上處理，不會傳出去。</p>
+  <input type="file" id="file" accept="image/*"><label class="big" for="file">選一張照片</label>
+  <ol><li>選照片</li><li>框出要印的地方</li><li>存到手機，用 Epson App 印</li></ol>
+</section>
+
+<section id="s2" hidden>
+  <button class="back" id="toS1">← 換一張照片</button>
+  <h1>框出要印的地方</h1>
+  <p>用手指拉白色的角。框得越小，印出來越清楚。</p>
   <canvas id="crop"></canvas>
-  <div class="row"><button id="whole">用整張圖</button></div>
-  <div class="view"><img id="out" alt="轉換後的標籤圖"></div>
-  <p>也可以長按圖片儲存。</p>
-  <span class="cap">圖片類型</span>
-  <div class="row" id="mode"><button data-v="line">文字線稿</button><button data-v="art">插畫</button><button data-v="photo">網點</button><button id="inv" aria-pressed="false">黑白反轉</button></div>
-  <label for="dark">濃淡</label><input type="range" id="dark" min="-3" max="3" value="0">
-  <div id="thickBox"><label for="thick">線條加粗</label><input type="range" id="thick" min="0" max="4" value="0"></div>
-  <span class="cap">標籤帶寬（mm）</span>
-  <div class="row" id="tape"><button data-v="24">24</button><button data-v="18">18</button><button data-v="12">12</button><button data-v="9">9</button><button data-v="6">6</button></div>
-  <button class="main" id="save">儲存圖片</button>
+  <div class="row"><button id="rot">轉 90 度</button><button id="whole">整張都要</button></div>
+  <label class="cap" for="tilt">照片歪了？左右拉轉正</label><input type="range" id="tilt" min="-20" max="20" value="0">
+</section>
+
+<section id="s3" hidden>
+  <button class="back" id="toS2">← 重新框</button>
+  <h1 id="title">這樣可以嗎？</h1>
+  <div class="view" id="view"><img id="out" alt="做好的標籤圖"><canvas id="paint" hidden></canvas></div>
+  <div class="under" id="under"><span id="sizeText"></span><button id="real" aria-pressed="false">看印出來多大</button></div>
+  <div class="row" id="tools"><button data-t="style">樣式</button><button data-t="tone">深淺</button><button data-t="erase">去背</button><button data-t="words">加字</button><button data-t="frame">外框</button><button data-t="more">更多</button></div>
+
+  <div class="panel" data-p="style">
+    <span class="cap">選一個最好看的</span>
+    <div class="row styles" id="mode"><button data-v="art"><canvas></canvas>插畫</button><button data-v="line"><canvas></canvas>黑白</button><button data-v="photo"><canvas></canvas>點點</button></div>
+  </div>
+  <div class="panel" data-p="tone" hidden>
+    <span class="cap">顏色</span><div class="row"><button data-step="dark" data-d="-1">淡一點</button><button data-step="dark" data-d="1">深一點</button></div>
+    <div id="thickBox"><span class="cap">線條</span><div class="row"><button data-step="thick" data-d="-1">細一點</button><button data-step="thick" data-d="1">粗一點</button></div></div>
+  </div>
+  <div class="panel" data-p="erase" hidden>
+    <div class="row" id="wipe"><button data-v="keep">圈起來留下</button><button data-v="rub">塗掉</button></div>
+    <p id="wipeTip"></p>
+    <div class="row" id="brush"><button data-v="6">小</button><button data-v="12">中</button><button data-v="24">大</button></div>
+    <div class="row"><button id="undo">上一步</button><button id="restore">全部還原</button></div>
+  </div>
+  <div class="panel" data-p="words" hidden>
+    <label class="cap" for="text">要印什麼字？</label><textarea id="text" rows="2" maxlength="100" placeholder="例如：貓咪的名字"></textarea>
+    <div id="textBox" hidden>
+      <span class="cap">放哪裡</span><div class="row" id="pos"><button data-v="right">圖的右邊</button><button data-v="bottom">圖的下面</button></div>
+      <span class="cap">字的大小</span><div class="row" id="size"><button data-v="0.18">小</button><button data-v="0.3">中</button><button data-v="0.5">大</button></div>
+    </div>
+  </div>
+  <div class="panel" data-p="frame" hidden>
+    <span class="cap">外框</span><div class="row" id="frame"><button data-v="none">不要</button><button data-v="box">方框</button><button data-v="circle">圓形照片</button></div>
+  </div>
+  <div class="panel" data-p="more" hidden>
+    <span class="cap">標籤帶多寬？（看標籤帶盒子上的 mm）</span><div class="row" id="tape"><button data-v="24">24</button><button data-v="18">18</button><button data-v="12">12</button><button data-v="9">9</button><button data-v="6">6</button></div>
+    <span class="cap">同一張圖排幾個</span><div class="row" id="copies"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div>
+    <div id="cleanBox"><span class="cap">清掉小黑點</span><div class="row" id="clean"><button data-v="0">不清</button><button data-v="1">清一點</button><button data-v="3">清多一點</button></div></div>
+    <span class="cap">黑白對調</span><div class="row" id="invert"><button data-v="false">正常</button><button data-v="true">對調</button></div>
+    <label class="cap" for="qr">加 QR code（貼上網址或文字）</label><input type="text" id="qr" maxlength="200" autocapitalize="off" autocomplete="off" placeholder="https://">
+  </div>
 </section>
 </main>
+<div class="bar" id="bar" hidden><div><button class="big" id="go"></button><p id="tip"></p></div></div>
+<div id="ring" hidden></div>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
 const DOTS=360/25.4, SCALE=4, MAX_MM=250;          // 長度上限：避免超過 iPhone 的畫布大小限制
 const TAPES={24:18,18:12,12:9,9:6,6:4};            // 帶寬 → 估計可印高度（mm）
-const opt={mode:"line",invert:false,dark:0,thick:0,tape:24};
-let full=null, shot=null, box=null, src=null, blob=null, seq=0;                    // full：整張灰階圖 {w,h,d}；src：框選並裁好邊的
+const FRESH={mode:"art",invert:false,dark:0,thick:0,clean:0,text:"",pos:"right",size:.3,frame:"none",copies:1,qr:""};
+const opt={...FRESH,tape:24,brush:12,wipe:"keep"};
+let orig=null, full=null, shot=null, box=null, src=null, blob=null, seq=0, pending=null;
+let turns=0, step=1, tool="style", strokes=[], cache={};
+// orig：原圖畫布；full：轉正後的整張灰階圖 {w,h,d}；src：框選並裁好邊的，x/y 是它在 full 裡的位置
+// strokes：橡皮擦筆畫，用 full 的座標記，重新框選也不會跑掉
+try{const t=+localStorage.getItem("tape");if(TAPES[t])opt.tape=t}catch(e){}
 
+/* ---------- 影像處理 ---------- */
 const canvas=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
@@ -79,10 +149,8 @@ function resize(g,w,h){
   for(let i=0;i<d.length;i++)d[i]=p[i*4];
   return{w,h,d};
 }
-function readGray(img){
-  const k=Math.min(1,3000/Math.max(img.naturalWidth,img.naturalHeight));
-  const w=Math.max(1,Math.round(img.naturalWidth*k)),h=Math.max(1,Math.round(img.naturalHeight*k));
-  const x=canvas(w,h).getContext("2d");x.drawImage(img,0,0,w,h);
+function readGray(c){
+  const w=c.width,h=c.height,x=c.getContext("2d");
   const p=x.getImageData(0,0,w,h).data,d=new Uint8ClampedArray(w*h);
   let min=255,minA=255;
   for(let i=0,j=0;i<d.length;i++,j+=4){
@@ -95,13 +163,13 @@ function readGray(img){
 }
 function trim(g){
   const{w,h,d}=g,c=[d[0],d[w-1],d[(h-1)*w],d[w*h-1]].sort((a,b)=>a-b);
-  if(c[3]-c[0]>30)return g;
+  g.x=g.y=0;if(c[3]-c[0]>30)return g;
   let l=w,r=-1,t=h,b=-1;
   for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++)if(Math.abs(d[i]-c[1])>30){if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;b=y}
   if(r<0)return g;
   const nw=r-l+1,nh=b-t+1,o=new Uint8ClampedArray(nw*nh);
   for(let y=0;y<nh;y++)o.set(d.subarray((t+y)*w+l,(t+y)*w+l+nw),y*nw);
-  return{w:nw,h:nh,d:o};
+  return{w:nw,h:nh,d:o,x:l,y:t};
 }
 function hist(d){const H=new Array(256).fill(0);for(const v of d)H[v]++;return H}
 function contrast(d,cut){
@@ -152,6 +220,20 @@ function art(g,w,h,o){                             // 強調明暗交界，把�
   for(let i=0;i<d.length;i++){const v=(19*b1[i]-18*b2[i]-lim)*2+128;d[i]=o.invert?255-v:v}
   return resize(r,w*SCALE,h*SCALE);
 }
+function despeckle(d,w,h,max){                      // 清掉面積小於 max 像素的黑點
+  const seen=new Uint8Array(d.length),q=new Int32Array(d.length);
+  for(let i=0;i<d.length;i++){
+    if(d[i]||seen[i])continue;
+    let a=0,z=0;q[z++]=i;seen[i]=1;
+    while(a<z){
+      const p=q[a++],x=p%w,y=(p-x)/w;
+      for(let v=Math.max(0,y-1);v<=Math.min(h-1,y+1);v++)for(let u=Math.max(0,x-1);u<=Math.min(w-1,x+1);u++){
+        const n=v*w+u;if(!d[n]&&!seen[n]){seen[n]=1;q[z++]=n}
+      }
+    }
+    if(z<max)for(let k=0;k<z;k++)d[q[k]]=255;
+  }
+}
 function dither(g){
   const{w,h}=g,f=Float32Array.from(g.d),o=new Uint8ClampedArray(w*h);
   for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
@@ -161,14 +243,14 @@ function dither(g){
   }
   return{w,h,d:o};
 }
-function convert(g,o){
-  let h=Math.round(TAPES[o.tape]*DOTS),w=Math.max(1,Math.round(g.w*h/g.h));const mw=Math.round(MAX_MM*DOTS);
-  if(w>mw){h=Math.max(1,Math.round(h*mw/w));w=mw}
+function convert(g,o,h,mw){                         // h：圖要印多高、mw：最寬多少（點）
+  let w=Math.max(1,Math.round(g.w*h/g.h));  if(w>mw){h=Math.max(1,Math.round(h*mw/w));w=mw}
   if(o.mode!=="photo"){
     const isArt=o.mode==="art",r=isArt?art(g,w,h,o):resize(g,w*SCALE,h*SCALE),d=r.d;
     if(!isArt){if(o.invert)for(let i=0;i<d.length;i++)d[i]=255-d[i];contrast(d,0)}
     const t=isArt?127:clamp(otsu(d)+o.dark*25,5,250);
     for(let i=0;i<d.length;i++)d[i]=d[i]<=t?0:255;
+    if(o.clean)despeckle(d,r.w,r.h,[0,8,25,70,180][o.clean]*SCALE*SCALE);
     return toCanvas(o.thick?{w:r.w,h:r.h,d:thicken(d,r.w,r.h,o.thick*SCALE/2)}:r);
   }
   // 網點以 2 點為單位，太細會被 App 縮放弄糊
@@ -179,16 +261,215 @@ function convert(g,o){
   const s=toCanvas(dither(r)),c=canvas(s.width*SCALE*2,s.height*SCALE*2),x=c.getContext("2d");
   x.imageSmoothingEnabled=false;x.drawImage(s,0,0,c.width,c.height);return c;
 }
-async function render(){
-  if(!src)return;
-  document.querySelectorAll("#mode [data-v],#tape [data-v]").forEach(b=>b.setAttribute("aria-pressed",String(opt[b.parentNode.id])===b.dataset.v));
-  $("inv").setAttribute("aria-pressed",opt.invert);$("thickBox").hidden=opt.mode==="photo";
-  const my=++seq,c=convert(src,opt),b=await new Promise(r=>c.toBlob(r,"image/png"));
-  if(my!==seq)return;
-  if(!b){$("msg").textContent="圖片太大，這支手機處理不了，請先縮小。";return}
-  blob=b;
-  const f=new FileReader();f.onload=()=>{if(my===seq)$("out").src=f.result};f.readAsDataURL(b);  // data URL 才能長按儲存
+/* ---------- QR code（位元組模式、容錯 M、版本 1~10） ---------- */
+function qrCode(text){
+  const data=new TextEncoder().encode(text),ECC=[10,16,26,18,24,16,18,22,22,26],BLK=[1,1,1,2,2,4,4,4,5,5];
+  const raw=v=>{let r=(16*v+128)*v+64;if(v>1){const a=Math.floor(v/7)+2;r-=(25*a-10)*a-55;if(v>6)r-=36}return r>>3};
+  let v=1;while(v<=10&&data.length*8+4+(v>9?16:8)>(raw(v)-ECC[v-1]*BLK[v-1])*8)v++;
+  if(v>10)return null;
+  const cap=raw(v)-ECC[v-1]*BLK[v-1],bits=[],put=(x,n)=>{for(let i=n-1;i>=0;i--)bits.push(x>>>i&1)};
+  put(4,4);put(data.length,v>9?16:8);data.forEach(b=>put(b,8));put(0,Math.min(4,cap*8-bits.length));while(bits.length%8)bits.push(0);
+  const cw=[];for(let i=0;i<bits.length;i+=8)cw.push(parseInt(bits.slice(i,i+8).join(""),2));
+  for(let p=0xEC;cw.length<cap;p^=0xEC^0x11)cw.push(p);
+  const mul=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=z<<1^(z>>>7)*0x11D;z^=(y>>>i&1)*x}return z};
+  const el=ECC[v-1],gen=new Array(el).fill(0);gen[el-1]=1;
+  for(let i=0,r=1;i<el;i++,r=mul(r,2))for(let j=0;j<el;j++){gen[j]=mul(gen[j],r);if(j+1<el)gen[j]^=gen[j+1]}
+  const nb=BLK[v-1],tot=raw(v),short=nb-tot%nb,sl=Math.floor(tot/nb)-el,blocks=[];
+  for(let i=0,k=0;i<nb;i++){
+    const d=cw.slice(k,k+=sl+(i<short?0:1)),e=new Array(el).fill(0);
+    for(const b of d){const f=b^e.shift();e.push(0);gen.forEach((g,j)=>e[j]^=mul(g,f))}
+    blocks.push([d,e]);
+  }
+  const all=[];
+  for(let i=0;i<=sl;i++)blocks.forEach(b=>{if(i<b[0].length)all.push(b[0][i])});
+  for(let i=0;i<el;i++)blocks.forEach(b=>all.push(b[1][i]));
+  const n=v*4+17,m=[],fn=[];for(let i=0;i<n;i++){m.push(new Array(n).fill(0));fn.push(new Array(n).fill(0))}
+  const set=(x,y,b)=>{if(x>=0&&y>=0&&x<n&&y<n){m[y][x]=+b;fn[y][x]=1}};
+  for(let i=0;i<n;i++){set(6,i,i%2===0);set(i,6,i%2===0)}
+  for(const[cx,cy]of[[3,3],[n-4,3],[3,n-4]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy));set(cx+dx,cy+dy,d!==2&&d!==4)}
+  if(v>1){
+    const a=Math.floor(v/7)+2,st=Math.ceil((n-13)/(2*a-2))*2,ps=[6];for(let p=n-7;ps.length<a;p-=st)ps.splice(1,0,p);
+    ps.forEach((cx,i)=>ps.forEach((cy,j)=>{if((i===0&&j===0)||(i===0&&j===a-1)||(i===a-1&&j===0))return;
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}));
+  }
+  const format=k=>{
+    let r=k;for(let i=0;i<10;i++)r=r<<1^(r>>>9)*0x537;const b=(k<<10|r)^0x5412,g=i=>b>>>i&1;   // 容錯 M 的代碼是 00
+    for(let i=0;i<=5;i++)set(8,i,g(i));set(8,7,g(6));set(8,8,g(7));set(7,8,g(8));for(let i=9;i<15;i++)set(14-i,8,g(i));
+    for(let i=0;i<8;i++)set(n-1-i,8,g(i));for(let i=8;i<15;i++)set(8,n-15+i,g(i));set(8,n-8,1);
+  };
+  format(0);
+  if(v>6){let r=v;for(let i=0;i<12;i++)r=r<<1^(r>>>11)*0x1F25;const b=v<<12|r;for(let i=0;i<18;i++){const a=n-11+i%3,c=Math.floor(i/3);set(a,c,b>>>i&1);set(c,a,b>>>i&1)}}
+  let i=0;
+  for(let right=n-1;right>=1;right-=2){if(right===6)right=5;
+    for(let k=0;k<n;k++)for(let j=0;j<2;j++){const x=right-j,y=(right+1&2)===0?n-1-k:k;if(!fn[y][x]&&i<all.length*8){m[y][x]=all[i>>3]>>>(7-(i&7))&1;i++}}}
+  const MASK=[(x,y)=>(x+y)%2,(x,y)=>y%2,(x,y)=>x%3,(x,y)=>(x+y)%3,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2,(x,y)=>x*y%2+x*y%3,(x,y)=>(x*y%2+x*y%3)%2,(x,y)=>((x+y)%2+x*y%3)%2];
+  const flip=k=>{for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(!fn[y][x]&&MASK[k](x,y)===0)m[y][x]^=1};
+  const score=()=>{
+    let s=0,dark=0;const L=[];for(let a=0;a<n;a++){L.push(m[a].join(""));L.push(m.map(r=>r[a]).join(""))}
+    for(const l of L){for(const r of l.match(/0{5,}|1{5,}/g)||[])s+=r.length-2;s+=40*((l.match(/(?=10111010000)/g)||[]).length+(l.match(/(?=00001011101)/g)||[]).length)}
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){dark+=m[y][x];if(x&&y&&m[y][x]===m[y-1][x]&&m[y][x]===m[y][x-1]&&m[y][x]===m[y-1][x-1])s+=3}
+    return s+Math.floor(Math.abs(dark*20-n*n*10)/(n*n))*10;
+  };
+  let best=0,low=Infinity;for(let k=0;k<8;k++){format(k);flip(k);const s=score();if(s<low){low=s;best=k}flip(k)}
+  format(best);flip(best);return m;
 }
+
+/* ---------- 組合成標籤 ---------- */
+function base(h,maxW){                             // 轉黑白的結果先留著，擦除和改字時不用重算
+  const key=[opt.mode,opt.invert,opt.dark,opt.thick,opt.clean,h,maxW].join();
+  if(cache.key!==key)cache={...cache,key,c:convert(src,opt,h,maxW)};
+  return cache.c;
+}
+function drawStroke(x,k,t,from){                   // k：full 的 1px 等於畫布幾 px
+  const q=t.p,at=i=>[(q[i][0]-src.x)*k,(q[i][1]-src.y)*k];
+  if(t.keep){                                      // 圈起來留下：圈外面全部塗白
+    x.fillStyle="#fff";x.beginPath();x.rect(0,0,x.canvas.width,x.canvas.height);q.forEach((_,i)=>i?x.lineTo(...at(i)):x.moveTo(...at(i)));x.closePath();x.fill("evenodd");return;
+  }
+  x.strokeStyle="#fff";x.lineCap=x.lineJoin="round";x.lineWidth=t.r*2*k;
+  x.beginPath();x.moveTo(...at(from));
+  if(q.length-from<2)x.lineTo(at(from)[0]+.01,at(from)[1]);
+  for(let i=from+1;i<q.length;i++)x.lineTo(...at(i));
+  x.stroke();
+}
+function erased(b){
+  if(!strokes.length)return b;
+  const c=canvas(b.width,b.height),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(b,0,0);
+  for(const t of strokes)drawStroke(x,c.width/src.w,t,0);
+  return c;
+}
+function binary(c){
+  const x=c.getContext("2d"),im=x.getImageData(0,0,c.width,c.height),d=im.data;
+  for(let i=0;i<d.length;i+=4){d[i]=d[i+1]=d[i+2]=d[i]<128?0:255;d[i+3]=255}
+  x.putImageData(im,0,0);return c;
+}
+function refit(c,h,maxW){                          // 擦掉後裁掉空白，再放大回原本高度
+  const w=c.width,d=c.getContext("2d").getImageData(0,0,w,c.height).data;
+  let l=w,r=-1,t=c.height,b=-1;
+  for(let y=0,i=0;y<c.height;y++)for(let x=0;x<w;x++,i+=4)if(d[i]<128){if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;b=y}
+  if(r<0)return c;
+  const iw=r-l+1,ih=b-t+1,k=Math.min(h/ih,maxW/iw),o=paper(Math.max(1,Math.round(iw*k)),Math.max(1,Math.round(ih*k))),x=o.getContext("2d");
+  x.imageSmoothingQuality="high";x.drawImage(c,l,t,iw,ih,0,0,o.width,o.height);return o;
+}
+function paper(w,h){const c=canvas(Math.max(1,Math.round(w)),Math.max(1,Math.round(h))),x=c.getContext("2d",{willReadFrequently:true});x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.fillStyle=x.strokeStyle="#000";return c}
+function circle(im,h){                             // 取中間的正圓，加一圈黑線
+  const c=paper(h,h),x=c.getContext("2d"),k=h/Math.min(im.width,im.height),lw=h*.025;
+  x.save();x.beginPath();x.arc(h/2,h/2,h/2-lw,0,7);x.clip();
+  x.imageSmoothingQuality="high";x.drawImage(im,(h-im.width*k)/2,(h-im.height*k)/2,im.width*k,im.height*k);x.restore();
+  x.lineWidth=lw;x.beginPath();x.arc(h/2,h/2,h/2-lw/2-1,0,7);x.stroke();return c;
+}
+const FONT=n=>`700 ${n}px system-ui,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif`, LH=1.2;
+function compose(){
+  const P=Math.round(TAPES[opt.tape]*DOTS)*SCALE,MAX=Math.round(MAX_MM*DOTS)*SCALE,boxed=opt.frame==="box",pad=boxed?P*.08:0;
+  const H=P-2*pad,W=MAX-2*pad,gap=Math.round(P*.06),lines=opt.text?opt.text.split("\n"):[],below=opt.pos==="bottom",notes=[];
+  // QR code
+  let qr=null,qs=0,mod=0;
+  if(opt.qr){
+    qr=qrCode(opt.qr);
+    if(!qr)notes.push("QR code 的內容太長，請縮短。");
+    else{mod=Math.max(1,Math.floor(H/(qr.length+6)/SCALE))*SCALE;qs=mod*(qr.length+6);if(mod<3*SCALE)notes.push("QR code 太小，可能掃不到。請換寬一點的標籤帶，或縮短內容。")}
+  }
+  // 文字
+  let fs=0,tw=0;const m=canvas(1,1).getContext("2d");
+  if(lines.length){
+    fs=Math.min(H*opt.size,H*(below?.45:1)/(lines.length*LH));m.font=FONT(fs);tw=Math.max(...lines.map(t=>m.measureText(t).width));
+    const room=below?W-qs:W*.3;if(tw>room){fs*=room/tw;tw=room}
+  }
+  const th=lines.length*fs*LH,side=lines.length&&!below?tw+gap:0;
+  const ih=below&&th?H-th-gap:H,iw=W-qs-side,h=Math.max(8,Math.round(ih/SCALE));
+  // 圖
+  let im=erased(base(h,Math.floor(iw/SCALE)));
+  if(strokes.length&&opt.mode!=="photo")im=refit(im,h*SCALE,iw);
+  if(opt.frame==="circle")im=circle(im,h*SCALE);
+  const cw=below?Math.max(im.width,tw):im.width+side,one=paper(cw+qs+2*pad,boxed?P:Math.max(below?im.height+(th?gap+th:0):Math.max(im.height,th),qs)),x=one.getContext("2d");
+  const cy=one.height/2,top=below?cy-(im.height+(th?gap+th:0))/2:cy-im.height/2;
+  x.drawImage(im,Math.round(pad+(below?(cw-im.width)/2:0)),Math.round(top));
+  x.font=FONT(fs);x.textBaseline="middle";x.textAlign=below?"center":"left";
+  lines.forEach((t,i)=>x.fillText(t,pad+(below?cw/2:im.width+gap),(below?top+im.height+gap:cy-th/2)+(i+.5)*fs*LH));
+  binary(one);
+  if(qr&&qs){const l=Math.round(pad+cw+mod*3),t=Math.round(cy-qr.length*mod/2);x.fillStyle="#000";qr.forEach((r,y)=>r.forEach((b,i)=>{if(b)x.fillRect(l+i*mod,t+y*mod,mod,mod)}))}
+  if(boxed){const w=P*.022,r=P*.1;x.lineWidth=w;x.beginPath();x.moveTo(w/2+r,w/2);
+    const R=one.width-w/2,B=one.height-w/2,L=w/2;x.arcTo(R,L,R,B,r);x.arcTo(R,B,L,B,r);x.arcTo(L,B,L,L,r);x.arcTo(L,L,R,L,r);x.closePath();x.stroke();binary(one)}
+  // 同一張排好幾個，中間畫虛線方便剪
+  const g=Math.round(P*.14),n=Math.min(opt.copies,Math.max(1,Math.floor((MAX+g)/(one.width+g))));
+  if(n<opt.copies)notes.push(`太長了，最多排 ${n} 個。`);
+  if(n===1)return{c:one,notes};
+  const c=paper(one.width*n+g*(n-1),one.height),y=c.getContext("2d");
+  for(let i=0;i<n;i++){const l=i*(one.width+g);y.drawImage(one,l,0);if(i)for(let t=0;t<c.height;t+=SCALE*12)y.fillRect(Math.round(l-g/2),t,SCALE,SCALE*6)}
+  return{c,notes};
+}
+
+/* ---------- 畫面 ---------- */
+const PRESS=["mode","pos","size","frame","tape","copies","clean","invert","brush","wipe"];
+function go(n){
+  step=n;for(const i of[1,2,3])$("s"+i).hidden=i!==n;$("bar").hidden=n===1;$("msg").textContent="";
+  if(n===2){$("go").textContent="下一步";$("tip").textContent="";drawCrop()}
+  if(n===3)pick("style");
+  scrollTo(0,0);
+}
+function pick(t){                                  // 一次只開一個工具
+  tool=t;document.querySelectorAll("[data-p]").forEach(p=>p.hidden=p.dataset.p!==t);
+  document.querySelectorAll("#tools button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
+  const e=t==="erase";
+  $("title").textContent=e?"把背景去掉":"這樣可以嗎？";$("go").textContent=e?"好了":"存到手機";
+  $("tip").textContent=e?"":"跳出選單後，選「儲存影像」";
+  $("out").hidden=$("under").hidden=e;$("paint").hidden=!e;
+  if(t==="style")thumbs();if(e)wipeTip();
+  return render();
+}
+function thumbs(){
+  if(cache.thumbs)return;cache.thumbs=true;
+  document.querySelectorAll("#mode button").forEach(b=>{const c=convert(src,{...FRESH,mode:b.dataset.v,clean:b.dataset.v==="art"?1:0},110,330),t=b.firstChild;t.width=c.width;t.height=c.height;t.getContext("2d").drawImage(c,0,0)});
+}
+function showReal(){                               // 手機螢幕 1mm 約 6 個 CSS px，電腦約 3.8，只是大概
+  const on=$("real").getAttribute("aria-pressed")==="true",i=$("out"),mm=matchMedia("(pointer:coarse)").matches?6:3.78;
+  $("view").classList.toggle("real",on);$("real").textContent=on?"放大來看":"看印出來多大";
+  i.style.height=on&&i.naturalHeight?i.naturalHeight/SCALE/DOTS*mm+"px":"";
+}
+function render(){return pending=draw()}
+async function draw(){
+  if(!src||step!==3)return;
+  for(const id of PRESS)$(id).querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",String(opt[id])===b.dataset.v));
+  document.querySelectorAll("[data-step]").forEach(b=>{const v=opt[b.dataset.step]+ +b.dataset.d;b.disabled=b.dataset.step==="dark"?Math.abs(v)>3:v<0||v>4});
+  $("thickBox").hidden=$("cleanBox").hidden=opt.mode==="photo";$("textBox").hidden=!opt.text;$("undo").disabled=$("restore").disabled=!strokes.length;
+  const my=++seq;
+  if(tool==="erase"){const b=erased(base(Math.round(TAPES[opt.tape]*DOTS),Math.round(MAX_MM*DOTS))),c=$("paint");c.width=b.width;c.height=b.height;c.getContext("2d").drawImage(b,0,0);return}
+  const{c,notes}=compose(),b=await new Promise(r=>c.toBlob(r,"image/png"));
+  if(my!==seq)return;
+  if(!b){$("msg").textContent="照片太大，這支手機處理不了。請框小一點。";return}
+  blob=b;$("msg").textContent=notes.join("");
+  $("sizeText").textContent=`大約 ${Math.max(1,Math.round(c.width/SCALE/DOTS/10*10)/10)} × ${Math.round(c.height/SCALE/DOTS/10*10)/10} 公分`;
+  await new Promise(ok=>{const f=new FileReader();f.onload=()=>{const i=$("out");i.onload=()=>{showReal();ok()};i.onerror=ok;i.src=f.result};f.readAsDataURL(b)});   // data URL 才能長按儲存
+}
+
+/* 第 1 步：選照片 */
+if(/ Line\//.test(navigator.userAgent))$("line").hidden=false;
+$("file").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;e.target.value="";
+  $("msg").textContent="照片打開中…";
+  const u=URL.createObjectURL(f),img=new Image();
+  try{
+    await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=u});
+    const k=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight));
+    orig=canvas(Math.max(1,Math.round(img.naturalWidth*k)),Math.max(1,Math.round(img.naturalHeight*k)));orig.getContext("2d").drawImage(img,0,0,orig.width,orig.height);
+    turns=0;$("tilt").value=0;Object.assign(opt,FRESH);$("text").value=$("qr").value="";
+    turn();opt.mode=guess(full);opt.clean=opt.mode==="art"?1:0;go(2);
+  }catch(err){console.error(err);$("msg").textContent="這張照片打不開，請換一張。"}
+  finally{URL.revokeObjectURL(u)}
+};
+$("toS1").onclick=()=>go(1);
+
+/* 第 2 步：轉正、框範圍 */
+function turn(){                                   // 依角度重畫整張圖，稍微放大讓四角不留白
+  const q=turns%2,w=q?orig.height:orig.width,h=q?orig.width:orig.height,a=$("tilt").value*Math.PI/180;
+  const k=Math.cos(a)+Math.abs(Math.sin(a))*Math.max(w/h,h/w),c=canvas(w,h),x=c.getContext("2d");
+  x.translate(w/2,h/2);x.rotate(a+turns*Math.PI/2);x.scale(k,k);x.drawImage(orig,-orig.width/2,-orig.height/2);
+  full=readGray(c);strokes=[];
+  const z=900/Math.max(w,h);shot=canvas(Math.max(1,Math.round(w*z)),Math.max(1,Math.round(h*z)));shot.getContext("2d").drawImage(c,0,0,shot.width,shot.height);
+  const W=$("crop").width=shot.width,H=$("crop").height=shot.height;
+  box=guess(full)==="line"?[0,0,W,H]:[W*.1,H*.1,W*.9,H*.9];   // 四邊留一點，角才好抓
+}
+$("rot").onclick=()=>{turns=(turns+1)%4;turn();drawCrop()};
+$("tilt").onchange=()=>{const b=box,w=shot.width;turn();if(shot.width===w)box=b;drawCrop()};
 const isWhole=()=>!box||(box[0]<=0&&box[1]<=0&&box[2]>=shot.width&&box[3]>=shot.height);
 function drawCrop(){                               // box：[左,上,右,下]
   const c=$("crop"),x=c.getContext("2d");x.drawImage(shot,0,0);
@@ -204,14 +485,14 @@ function drawCrop(){                               // box：[左,上,右,下]
   }
 }
 function applyCrop(){
-  let g=full;
+  let g=full,ox=0,oy=0;
   if(!isWhole()){
     const k=full.w/shot.width,l=Math.floor(box[0]*k),t=Math.floor(box[1]*k);
     const w=Math.min(full.w-l,Math.max(1,Math.round((box[2]-box[0])*k))),h=Math.min(full.h-t,Math.max(1,Math.round((box[3]-box[1])*k))),d=new Uint8ClampedArray(w*h);
     for(let y=0;y<h;y++)d.set(full.d.subarray((t+y)*full.w+l,(t+y)*full.w+l+w),y*w);
-    g={w,h,d};
+    g={w,h,d};ox=l;oy=t;
   }
-  src=trim(g);
+  src=trim(g);src.x+=ox;src.y+=oy;cache={};
 }
 {
   let from=null,old=null,grab=null;const c=$("crop");
@@ -240,40 +521,61 @@ function applyCrop(){
     }
     box=n;drawCrop();
   };
-  c.onpointerup=c.onpointercancel=e=>{if(!from||!e.isPrimary)return;from=null;if(String(box)!==String(old)){applyCrop();render()}};
-  $("whole").onclick=()=>{box=[0,0,c.width,c.height];drawCrop();applyCrop();render()};
-  addEventListener("resize",()=>{if(shot)drawCrop()});
+  c.onpointerup=c.onpointercancel=e=>{if(!from||!e.isPrimary)return;from=null};
+  $("whole").onclick=()=>{box=[0,0,c.width,c.height];drawCrop()};
+  addEventListener("resize",()=>{if(step===2)drawCrop()});
 }
-$("file").onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;e.target.value="";
-  $("msg").textContent="處理中…";
-  const u=URL.createObjectURL(f),img=new Image();
-  try{
-    await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=u});
-    full=readGray(img);
-    const k=900/Math.max(full.w,full.h);
-    shot=canvas(Math.max(1,Math.round(full.w*k)),Math.max(1,Math.round(full.h*k)));shot.getContext("2d").drawImage(img,0,0,shot.width,shot.height);
-    $("crop").width=shot.width;$("crop").height=shot.height;
-    // 預設框在中間、四邊留一點，四個角才好抓
-    const W=shot.width,H=shot.height;box=guess(full)==="line"?[0,0,W,H]:[W*.1,H*.1,W*.9,H*.9];
-    $("tool").hidden=false;drawCrop();applyCrop();
-    Object.assign(opt,{mode:guess(src),invert:false,dark:0,thick:0});$("dark").value=$("thick").value=0;
-    await render();$("msg").textContent="";
-  }catch(err){console.error(err);$("msg").textContent="這張圖打不開，請換成 JPG 或 PNG。"}
-  finally{URL.revokeObjectURL(u)}
+
+/* 第 3 步：調整、存檔 */
+$("toS2").onclick=()=>go(2);
+$("tools").onclick=e=>{const t=e.target.dataset.t;if(t)pick(t)};
+for(const id of PRESS)$(id).onclick=e=>{
+  const b=e.target.closest("[data-v]");if(!b)return;const v=b.dataset.v;
+  opt[id]=v==="true"?true:v==="false"?false:isNaN(v)?v:+v;
+  if(id==="mode")opt.clean=v==="art"?1:0;
+  if(id==="tape")try{localStorage.setItem("tape",v)}catch(e){}
+  if(id!=="brush"&&id!=="wipe")render();else for(const o of $(id).children)o.setAttribute("aria-pressed",o===b);
+  if(id==="wipe")wipeTip();
 };
-for(const id of["mode","tape"])$(id).onclick=e=>{const v=e.target.dataset.v;if(v){opt[id]=id==="tape"?+v:v;render()}};
-$("inv").onclick=()=>{opt.invert=!opt.invert;render()};
-for(const id of["dark","thick"])$(id).onchange=e=>{opt[id]=+e.target.value;render()};
-$("save").onclick=async()=>{
+function wipeTip(){$("brush").hidden=opt.wipe==="keep";$("wipeTip").textContent=opt.wipe==="keep"?"在上面的圖，用手指把要留的地方圈一圈。":"在上面的圖，用手指塗掉不要的地方。"}
+document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>{opt[b.dataset.step]+= +b.dataset.d;render()});
+$("real").onclick=()=>{$("real").setAttribute("aria-pressed",$("real").getAttribute("aria-pressed")!=="true");showReal()};
+let typing=0;
+const typed=()=>{clearTimeout(typing);typing=0;opt.text=$("text").value.trimEnd();opt.qr=$("qr").value.trim();return render()};
+$("text").oninput=$("qr").oninput=()=>{clearTimeout(typing);typing=setTimeout(typed,350)};
+{
+  const c=$("paint"),ring=$("ring");let cur=null;
+  const at=e=>{const r=c.getBoundingClientRect(),k=src.w/r.width;return[(e.clientX-r.left)*k+src.x,(e.clientY-r.top)*k+src.y]};
+  const show=e=>{ring.hidden=false;ring.style.left=e.clientX+"px";ring.style.top=e.clientY+"px";ring.style.width=ring.style.height=opt.brush*2+"px"};
+  c.onpointerdown=e=>{
+    if(!e.isPrimary)return;
+    c.setPointerCapture(e.pointerId);cur={r:opt.brush*src.w/c.getBoundingClientRect().width,p:[at(e)]};strokes.push(cur);
+    if(opt.wipe==="keep"){cur.keep=true;return}
+    drawStroke(c.getContext("2d"),c.width/src.w,cur,0);show(e);
+  };
+  const lasso=()=>{                                // 邊圈邊畫紅線
+    const x=c.getContext("2d"),k=c.width/src.w,[a,b]=cur.p.slice(-2);x.strokeStyle="#d33";x.lineCap="round";x.lineWidth=4*c.width/c.getBoundingClientRect().width;
+    x.beginPath();x.moveTo((a[0]-src.x)*k,(a[1]-src.y)*k);x.lineTo((b[0]-src.x)*k,(b[1]-src.y)*k);x.stroke();
+  };
+  c.onpointermove=e=>{if(!cur||!e.isPrimary)return;cur.p.push(at(e));if(cur.keep){lasso();return}drawStroke(c.getContext("2d"),c.width/src.w,cur,cur.p.length-2);show(e)};
+  c.onpointerup=c.onpointercancel=e=>{if(!cur||!e.isPrimary)return;
+    const t=cur;cur=null;ring.hidden=true;
+    if(t.keep){let a=0;t.p.forEach(([x,y],i)=>{const[u,v]=t.p[(i+1)%t.p.length];a+=x*v-u*y});if(Math.abs(a)/2<src.w*src.h*.01)strokes.pop();render();return}   // 圈太小當作誤觸
+    $("undo").disabled=$("restore").disabled=false};
+  $("undo").onclick=()=>{strokes.pop();render()};
+  $("restore").onclick=()=>{strokes=[];render()};
+}
+$("go").onclick=async()=>{
+  if(step===2){applyCrop();go(3);return}
+  if(tool==="erase"){pick("style");return}
+  if(typing)await typed();else await pending;
   if(!blob)return;
-  const file=new File([blob],`label_${opt.tape}mm.png`,{type:"image/png"});
+  const file=new File([blob],"label.png",{type:"image/png"}),done="存好了！打開 Epson App，選這張圖就能印。";
   if(matchMedia("(pointer:coarse)").matches&&navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file]});return}catch(e){if(e.name==="AbortError")return}
+    try{await navigator.share({files:[file]});$("msg").textContent=done;scrollTo(0,0);return}catch(e){if(e.name==="AbortError")return}
   }
-  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=file.name;a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
-  $("msg").textContent="已下載。如果沒有反應，請長按圖片儲存，或改用 Safari、Chrome 開啟。";
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  $("msg").textContent="已下載。相簿裡找不到的話，請長按上面的圖，選「儲存到照片」。";scrollTo(0,0);
 };
 </script>
 </body>
