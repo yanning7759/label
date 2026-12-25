@@ -51,6 +51,8 @@ input[type=range]{width:100%;height:40px;accent-color:var(--on)}
 .slide input{flex:1;min-width:0;height:48px}
 #msg{color:var(--ink);font-weight:600;min-height:0;margin:0 0 10px}
 #msg:empty{display:none}
+#last{margin:20px 0}#lastImg{display:block;max-width:100%;max-height:130px;margin:0 auto 10px;background:#fff;border-radius:8px}
+#frame{display:grid;grid-template-columns:repeat(3,1fr);margin:0}#frame canvas{height:44px;width:auto;max-width:100%}
 </style>
 </head>
 <body>
@@ -62,7 +64,14 @@ input[type=range]{width:100%;height:40px;accent-color:var(--on)}
   <h1>把照片變成標籤貼紙</h1>
   <p>照片只在你的手機上處理，不會傳出去。</p>
   <input type="file" id="file" accept="image/*"><label class="big" for="file">選一張照片</label>
-  <ol><li>選照片</li><li>框出要印的地方</li><li>存到手機，用 Epson App 印</li></ol>
+  <div id="last" hidden><span class="cap">上一張</span><img id="lastImg" alt="上一張標籤"><div class="row"><button id="lastGo">接著改</button><button id="lastDel">刪掉</button></div></div>
+  <ol><li>選照片，會自動去掉背景</li><li>看看滿不滿意，不滿意再調</li><li>存到手機，用 Epson App 印</li></ol>
+</section>
+
+<section id="s0" hidden>
+  <h1>正在幫你做標籤…</h1>
+  <p>第一次要下載辨識工具（約 15MB），會比較久。之後就快了。</p>
+  <div class="row"><button id="manual">不等了，我自己框</button></div>
 </section>
 
 <section id="s2" hidden>
@@ -75,13 +84,14 @@ input[type=range]{width:100%;height:40px;accent-color:var(--on)}
 </section>
 
 <section id="s3" hidden>
-  <button class="back" id="toS2">← 重新框</button>
+  <button class="back" id="toS2">← 自己框</button>
   <h1 id="title">這樣可以嗎？</h1>
   <div class="view" id="view"><img id="out" alt="做好的標籤圖"><canvas id="paint" hidden></canvas></div>
   <div class="under" id="under"><span id="sizeText"></span><button id="real" aria-pressed="false">看印出來多大</button></div>
-  <div class="row" id="tools"><button data-t="style">樣式</button><button data-t="tone">深淺</button><button data-t="erase">去背</button><button data-t="words">加字</button><button data-t="frame">外框</button><button data-t="more">更多</button></div>
+  <div class="row" id="tools"><button data-t="style">樣式</button><button data-t="tone">深淺</button><button data-t="erase">去背</button><button data-t="frame">外框</button><button data-t="more">更多</button></div>
 
   <div class="panel" data-p="style">
+    <p id="autoTip" hidden>背景已經自動去掉。少了什麼，就按「去背」再點一下它。</p>
     <span class="cap">選一個最好看的</span>
     <div class="row styles" id="mode"><button data-v="art"><canvas></canvas>插畫</button><button data-v="line"><canvas></canvas>黑白</button><button data-v="photo"><canvas></canvas>點點</button></div>
   </div>
@@ -95,18 +105,16 @@ input[type=range]{width:100%;height:40px;accent-color:var(--on)}
     <div class="row" id="brush"><button data-v="6">小</button><button data-v="12">中</button><button data-v="24">大</button></div>
     <div class="row"><button id="undo">上一步</button><button id="restore">全部還原</button></div>
   </div>
-  <div class="panel" data-p="words" hidden>
+  <div class="panel" data-p="frame" hidden>
+    <div class="row styles" id="frame"><button data-v="none"><canvas></canvas>不要</button><button data-v="box"><canvas></canvas>圓角</button><button data-v="double"><canvas></canvas>雙線</button><button data-v="dash"><canvas></canvas>虛線</button><button data-v="notch"><canvas></canvas>票券</button><button data-v="cloud"><canvas></canvas>花邊</button><button data-v="ears"><canvas></canvas>貓耳</button><button data-v="paw"><canvas></canvas>腳印</button><button data-v="circle"><canvas></canvas>圓形照片</button></div>
+  </div>
+  <div class="panel" data-p="more" hidden>
+    <span class="cap">標籤帶多寬？（看標籤帶盒子上的 mm）</span><div class="row" id="tape"><button data-v="24">24</button><button data-v="18">18</button><button data-v="12">12</button><button data-v="9">9</button><button data-v="6">6</button></div>
     <label class="cap" for="text">要印什麼字？</label><textarea id="text" rows="2" maxlength="100" placeholder="例如：貓咪的名字"></textarea>
     <div id="textBox" hidden>
       <span class="cap">放哪裡</span><div class="row" id="pos"><button data-v="right">圖的右邊</button><button data-v="bottom">圖的下面</button></div>
       <span class="cap">字的大小</span><div class="row" id="size"><button data-v="0.18">小</button><button data-v="0.3">中</button><button data-v="0.5">大</button></div>
     </div>
-  </div>
-  <div class="panel" data-p="frame" hidden>
-    <span class="cap">外框</span><div class="row" id="frame"><button data-v="none">不要</button><button data-v="box">方框</button><button data-v="circle">圓形照片</button></div>
-  </div>
-  <div class="panel" data-p="more" hidden>
-    <span class="cap">標籤帶多寬？（看標籤帶盒子上的 mm）</span><div class="row" id="tape"><button data-v="24">24</button><button data-v="18">18</button><button data-v="12">12</button><button data-v="9">9</button><button data-v="6">6</button></div>
     <span class="cap">同一張圖排幾個</span><div class="row" id="copies"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div>
     <div id="cleanBox"><span class="cap">清掉小黑點</span><div class="row" id="clean"><button data-v="0">不清</button><button data-v="1">清一點</button><button data-v="3">清多一點</button></div></div>
     <span class="cap">黑白對調</span><div class="row" id="invert"><button data-v="false">正常</button><button data-v="true">對調</button></div>
@@ -366,14 +374,45 @@ function picked(w,h){                              // inside：要留的是 0、
 }
 /* 自動去背：Google MediaPipe 的點選分割模型，在手機上執行，照片不會上傳 */
 const MP="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
-let segmenter=null, picking=false, pickId=0;
+const MODELS="https://storage.googleapis.com/mediapipe-models/";
+let segmenter=null, picking=false, pickId=0, job=0;
+async function model(path){                        // 模型存在手機裡，下次不用重新下載
+  let box=null;const u=MODELS+path;
+  try{box=await caches.open("label-models");const hit=await box.match(u);if(hit)return new Uint8Array(await hit.arrayBuffer())}catch(e){}
+  const r=await fetch(u);if(!r.ok)throw new Error("model "+r.status);
+  const b=await r.arrayBuffer();try{await box.put(u,new Response(b))}catch(e){}
+  return new Uint8Array(b);
+}
+async function findMain(){                         // 找出照片裡的主角（貓、狗、人…），回傳 full 的 [x,y,w,h]
+  const{FilesetResolver,ObjectDetector}=await import(MP+"/vision_bundle.mjs");
+  const det=await ObjectDetector.createFromOptions(await FilesetResolver.forVisionTasks(MP+"/wasm"),{
+    baseOptions:{modelAssetBuffer:await model("object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite"),delegate:"CPU"},scoreThreshold:.3,maxResults:10});
+  try{
+    let best=null,top=0;
+    for(const d of det.detect(color).detections){
+      const b=d.boundingBox,c=d.categories[0],pet=/^(cat|dog|bird|person|teddy bear|horse|rabbit)$/.test(c.categoryName)?3:1;
+      const v=c.score*pet*Math.sqrt(b.width*b.height);if(v>top){top=v;best=[b.originX,b.originY,b.width,b.height]}
+    }
+    return best;
+  }finally{det.close()}                            // 用完就關，省手機記憶體
+}
 function loadSeg(){
   return segmenter||(segmenter=(async()=>{
     const{FilesetResolver,InteractiveSegmenter}=await import(MP+"/vision_bundle.mjs");
     return InteractiveSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(MP+"/wasm"),{
-      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite",delegate:"CPU"},
+      baseOptions:{modelAssetBuffer:await model("interactive_segmenter/magic_touch/float32/1/magic_touch.tflite"),delegate:"CPU"},
       outputConfidenceMasks:true,outputCategoryMask:false});
   })().catch(e=>{segmenter=null;throw e}));
+}
+function segAt(seg,px,py){                         // 對 (px,py) 上的東西去背；回傳筆畫、佔的比例、範圍
+  const k=Math.min(1,1024/Math.max(src.w,src.h)),c=canvas(Math.max(1,Math.round(src.w*k)),Math.max(1,Math.round(src.h*k))),x=c.getContext("2d",{willReadFrequently:true});
+  x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(color,src.x,src.y,src.w,src.h,0,0,c.width,c.height);
+  let v,mw,mh;
+  seg.segment(c,{keypoint:{x:clamp((px-src.x)/src.w,0,1),y:clamp((py-src.y)/src.h,0,1)}},r=>{const m=r.confidenceMasks[0];mw=m.width;mh=m.height;v=m.getAsFloat32Array().slice()});
+  const m=canvas(mw,mh),y=m.getContext("2d"),im=y.createImageData(mw,mh);let n=0,l=mw,t=mh,r=0,b=0;
+  for(let i=0;i<v.length;i++){im.data[i*4+3]=v[i]*255;if(v[i]>.5){n++;const X=i%mw,Y=i/mw|0;if(X<l)l=X;if(X>=r)r=X+1;if(Y<t)t=Y;if(Y>=b)b=Y+1}}
+  y.putImageData(im,0,0);const kx=src.w/mw,ky=src.h/mh;
+  return{part:n/v.length,area:[src.x+l*kx,src.y+t*ky,src.x+r*kx,src.y+b*ky],stroke:{ai:true,id:++pickId,m,r:[src.x,src.y,src.w,src.h]}};
 }
 async function autoPick(px,py){                    // px, py：full 的座標
   if(picking)return;picking=true;
@@ -381,20 +420,34 @@ async function autoPick(px,py){                    // px, py：full 的座標
   try{
     const seg=await loadSeg();await new Promise(r=>setTimeout(r,30));
     if(src!==from||step!==3)return;
-    const k=Math.min(1,1024/Math.max(src.w,src.h)),c=canvas(Math.max(1,Math.round(src.w*k)),Math.max(1,Math.round(src.h*k))),x=c.getContext("2d",{willReadFrequently:true});
-    x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(color,src.x,src.y,src.w,src.h,0,0,c.width,c.height);
-    let v,mw,mh;
-    seg.segment(c,{keypoint:{x:clamp((px-src.x)/src.w,0,1),y:clamp((py-src.y)/src.h,0,1)}},r=>{const m=r.confidenceMasks[0];mw=m.width;mh=m.height;v=m.getAsFloat32Array().slice()});
-    const m=canvas(mw,mh),y=m.getContext("2d"),im=y.createImageData(mw,mh);let n=0;
-    for(let i=0;i<v.length;i++){im.data[i*4+3]=v[i]*255;if(v[i]>.5)n++}
-    if(n<v.length*.003){$("wipeTip").textContent="這裡找不到東西，請點別的地方。";return}
-    y.putImageData(im,0,0);strokes.push({ai:true,id:++pickId,m,r:[src.x,src.y,src.w,src.h]});
+    const g=segAt(seg,px,py);
+    if(g.part<.003){$("wipeTip").textContent="這裡找不到東西，請點別的地方。";return}
+    strokes.push(g.stroke);
     if(tool==="erase"){await render();wipeTip()}
   }catch(e){
     console.error(e);
     if(tool==="erase"&&src===from){opt.wipe="keep";await render();wipeTip();$("wipeTip").textContent="自動去背開不起來（可能是網路或手機太舊）。請用手指把要留的地方圈一圈。"}
-  }finally{picking=false}
+  }finally{picking=false;if(src!==from&&step===3&&tool==="erase"&&!strokes.length)wipeTip()}
 }
+/* 選完照片就自動做好：找主角 → 框起來 → 去背。做不到就回到自己框 */
+async function autoMake(){
+  const me=++job,fresh=box;go(0);
+  const late=setTimeout(()=>{if(me===job)giveUp("等太久了，請自己框。")},45000);
+  const giveUp=t=>{job++;box=fresh;strokes=[];go(2);$("msg").textContent=t};
+  try{
+    await new Promise(r=>setTimeout(r,50));
+    const hit=await findMain();if(me!==job)return;
+    const seg=await loadSeg();if(me!==job)return;
+    const k=shot.width/full.w,frame=(l,t,r,b,m)=>{const p=Math.max(r-l,b-t)*m;box=[Math.max(0,l-p)*k,Math.max(0,t-p)*k,Math.min(full.w,r+p)*k,Math.min(full.h,b+p)*k];applyCrop()};
+    if(hit)frame(hit[0],hit[1],hit[0]+hit[2],hit[1]+hit[3],.06);else frame(0,0,full.w,full.h,0);
+    const g=hit?segAt(seg,hit[0]+hit[2]/2,hit[1]+hit[3]/2):segAt(seg,full.w/2,full.h/2);
+    if(g.part<(hit?.12:.03)||g.part>(hit?.97:.8)){giveUp("找不到主角，請自己框。");return}
+    g.stroke.auto=true;strokes=[g.stroke];frame(...g.area,.04);
+    job++;boxed0=box.join();go(3);
+  }catch(e){console.error(e);if(me===job)giveUp("這次沒辦法自動做，請自己框。")}
+  finally{clearTimeout(late)}
+}
+let boxed0="";                                     // 自動框的範圍；自己改過框就不沿用自動去背
 function drawPicked(){                             // 自動模式：看彩色照片，沒選到的變暗
   const k=Math.min(1,900/Math.max(src.w,src.h)),c=$("paint"),x=c.getContext("2d");c.width=Math.max(1,Math.round(src.w*k));c.height=Math.max(1,Math.round(src.h*k));
   x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(color,src.x,src.y,src.w,src.h,0,0,c.width,c.height);
@@ -422,10 +475,50 @@ function circle(im,h){                             // 取中間的正圓，加�
   x.imageSmoothingQuality="high";x.drawImage(im,(h-im.width*k)/2,(h-im.height*k)/2,im.width*k,im.height*k);x.restore();
   x.lineWidth=lw;x.beginPath();x.arc(h/2,h/2,h/2-lw/2-1,0,7);x.stroke();return c;
 }
+/* 外框：四邊要留的空間 [左,上,右,下]，單位是標籤高度的幾倍 */
+const FRAMES={box:[.08,.08,.08,.08],double:[.11,.11,.11,.11],dash:[.08,.08,.08,.08],notch:[.13,.1,.13,.1],cloud:[.13,.13,.13,.13],ears:[.09,.24,.09,.08],paw:[.08,.08,.34,.08]};
+function paw(x,cx,cy,r,a){                         // 貓掌：一個大肉球加四個小的
+  x.save();x.translate(cx,cy);x.rotate(a);x.beginPath();x.ellipse(0,r*.35,r*.55,r*.45,0,0,7);x.fill();
+  for(const[u,v]of[[-.72,-.12],[-.27,-.55],[.27,-.55],[.72,-.12]]){x.beginPath();x.ellipse(u*r,v*r,r*.2,r*.28,u*.5,0,7);x.fill()}
+  x.restore();
+}
+function drawFrame(x,kind,w,h,min){                // 先畫框，再把圖放進中間
+  const P=h,lw=Math.max(P*.022,min*2),thin=Math.max(P*.011,min*1.5);
+  const box=(p,t,rad)=>{const L=p,R=w-p,T=t,B=h-p;x.beginPath();x.moveTo(L+rad,T);x.arcTo(R,T,R,B,rad);x.arcTo(R,B,L,B,rad);x.arcTo(L,B,L,T,rad);x.arcTo(L,T,R,T,rad);x.closePath()};
+  x.fillStyle=x.strokeStyle="#000";x.lineJoin=x.lineCap="round";x.lineWidth=lw;
+  if(kind==="box"||kind==="paw"){box(lw/2,lw/2,P*.1);x.stroke()}
+  if(kind==="paw"){paw(x,w-P*.235,P*.68,P*.1,.15);paw(x,w-P*.16,P*.31,P*.1,.35)}
+  if(kind==="double"){box(lw/2,lw/2,P*.1);x.stroke();x.lineWidth=thin;box(P*.055,P*.055,P*.06);x.stroke()}
+  if(kind==="dash"){
+    const p=lw/2+min,rad=P*.1,len=2*(w+h-4*p)-(8-2*Math.PI)*rad,d=len/Math.max(8,Math.round(len/(P*.1)));   // 剛好整除，接頭才不會怪
+    x.setLineDash([d*.5,d*.5]);box(p,p,rad);x.stroke();x.setLineDash([]);
+  }
+  if(kind==="notch")for(const[p,q]of[[lw/2,lw],[P*.05,thin]]){
+    const a=P*.11,L=p,R=w-p,T=p,B=h-p,H=Math.PI/2;x.lineWidth=q;x.beginPath();
+    x.arc(L,T,a,H,0,true);x.arc(R,T,a,2*H,H,true);x.arc(R,B,a,3*H,2*H,true);x.arc(L,B,a,4*H,3*H,true);x.closePath();x.stroke();
+  }
+  if(kind==="cloud"){
+    const c=P*.065,iw=w-2*c,ih=h-2*c,nx=Math.max(2,Math.round(iw/(P*.1))),ny=Math.max(2,Math.round(ih/(P*.1))),q=[];
+    for(let i=0;i<=nx;i++)q.push([c+iw*i/nx,c],[c+iw*i/nx,h-c]);for(let i=1;i<ny;i++)q.push([c,c+ih*i/ny],[w-c,c+ih*i/ny]);
+    for(const[col,rad]of[["#000",c],["#fff",c-lw]]){x.fillStyle=col;for(const[u,v]of q){x.beginPath();x.arc(u,v,rad,0,7);x.fill()}}
+    x.fillRect(c,c,iw,ih);x.fillStyle="#000";
+  }
+  if(kind==="ears"){
+    const p=lw/2,T=P*.17,R=w-p,B=h-p,a=P*.12,e=Math.min(P*.3,(w-2*a)*.4),s=P*.05;x.beginPath();x.moveTo(p,T+a);
+    x.quadraticCurveTo(p,T+s,p+s,T);x.lineTo(p+s+e*.12,p+s*.6);x.quadraticCurveTo(p+s+e*.2,p,p+s+e*.35,p+s*.5);x.lineTo(p+s+e,T);
+    x.lineTo(R-s-e,T);x.lineTo(R-s-e*.35,p+s*.5);x.quadraticCurveTo(R-s-e*.2,p,R-s-e*.12,p+s*.6);x.lineTo(R-s,T);x.quadraticCurveTo(R,T+s,R,T+a);
+    x.arcTo(R,B,p,B,a);x.arcTo(p,B,p,T,a);x.closePath();x.stroke();
+  }
+}
+function frameThumbs(){
+  document.querySelectorAll("#frame button").forEach(b=>{const v=b.dataset.v,c=paper(v==="circle"?132:198,132),x=c.getContext("2d");
+    if(v==="circle"){x.lineWidth=5;x.beginPath();x.arc(66,66,62,0,7);x.stroke()}else if(FRAMES[v])drawFrame(x,v,198,132,2);
+    const t=b.firstChild;t.width=c.width;t.height=c.height;t.getContext("2d").drawImage(c,0,0)});
+}
 const FONT=n=>`700 ${n}px system-ui,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif`, LH=1.2;
 function compose(){
-  const P=Math.round(TAPES[opt.tape]*DOTS)*SCALE,MAX=Math.round(MAX_MM*DOTS)*SCALE,boxed=opt.frame==="box",pad=boxed?P*.08:0;
-  const H=P-2*pad,W=MAX-2*pad,gap=Math.round(P*.06),lines=opt.text?opt.text.split("\n"):[],below=opt.pos==="bottom",notes=[];
+  const P=Math.round(TAPES[opt.tape]*DOTS)*SCALE,MAX=Math.round(MAX_MM*DOTS)*SCALE,boxed=FRAMES[opt.frame],[pl,pt,pr,pb]=(boxed||[0,0,0,0]).map(v=>v*P);
+  const H=P-pt-pb,W=MAX-pl-pr,gap=Math.round(P*.06),lines=opt.text?opt.text.split("\n"):[],below=opt.pos==="bottom",notes=[];
   // QR code
   let qr=null,qs=0,mod=0;
   if(opt.qr){
@@ -445,15 +538,14 @@ function compose(){
   let im=erased(base(h,Math.floor(iw/SCALE)));
   if(strokes.length)im=refit(im,h*SCALE,iw,opt.mode==="photo");
   if(opt.frame==="circle")im=circle(im,h*SCALE);
-  const cw=below?Math.max(im.width,tw):im.width+side,one=paper(cw+qs+2*pad,boxed?P:Math.max(below?im.height+(th?gap+th:0):Math.max(im.height,th),qs)),x=one.getContext("2d");
-  const cy=one.height/2,top=below?cy-(im.height+(th?gap+th:0))/2:cy-im.height/2;
-  x.drawImage(im,Math.round(pad+(below?(cw-im.width)/2:0)),Math.round(top));
+  const cw=below?Math.max(im.width,tw):im.width+side,one=paper(cw+qs+pl+pr,boxed?P:Math.max(below?im.height+(th?gap+th:0):Math.max(im.height,th),qs)),x=one.getContext("2d");
+  if(boxed)drawFrame(x,opt.frame,one.width,one.height,SCALE);
+  const cy=boxed?pt+H/2:one.height/2,top=below?cy-(im.height+(th?gap+th:0))/2:cy-im.height/2;
+  x.globalCompositeOperation="darken";x.drawImage(im,Math.round(pl+(below?(cw-im.width)/2:0)),Math.round(top));x.globalCompositeOperation="source-over";   // 圖的白底不蓋掉外框
   x.font=FONT(fs);x.textBaseline="middle";x.textAlign=below?"center":"left";
-  lines.forEach((t,i)=>x.fillText(t,pad+(below?cw/2:im.width+gap),(below?top+im.height+gap:cy-th/2)+(i+.5)*fs*LH));
+  lines.forEach((t,i)=>x.fillText(t,pl+(below?cw/2:im.width+gap),(below?top+im.height+gap:cy-th/2)+(i+.5)*fs*LH));
   binary(one);
-  if(qr&&qs){const l=Math.round(pad+cw+mod*3),t=Math.round(cy-qr.length*mod/2);x.fillStyle="#000";qr.forEach((r,y)=>r.forEach((b,i)=>{if(b)x.fillRect(l+i*mod,t+y*mod,mod,mod)}))}
-  if(boxed){const w=P*.022,r=P*.1;x.lineWidth=w;x.beginPath();x.moveTo(w/2+r,w/2);
-    const R=one.width-w/2,B=one.height-w/2,L=w/2;x.arcTo(R,L,R,B,r);x.arcTo(R,B,L,B,r);x.arcTo(L,B,L,L,r);x.arcTo(L,L,R,L,r);x.closePath();x.stroke();binary(one)}
+  if(qr&&qs){const l=Math.round(pl+cw+mod*3),t=Math.round(cy-qr.length*mod/2);x.fillStyle="#000";qr.forEach((r,y)=>r.forEach((b,i)=>{if(b)x.fillRect(l+i*mod,t+y*mod,mod,mod)}))}
   // 同一張排好幾個，中間畫虛線方便剪
   const g=Math.round(P*.14),n=Math.min(opt.copies,Math.max(1,Math.floor((MAX+g)/(one.width+g))));
   if(n<opt.copies)notes.push(`太長了，最多排 ${n} 個。`);
@@ -466,9 +558,10 @@ function compose(){
 /* ---------- 畫面 ---------- */
 const PRESS=["mode","pos","size","frame","tape","copies","clean","invert","brush","wipe"];
 function go(n){
-  step=n;for(const i of[1,2,3])$("s"+i).hidden=i!==n;$("bar").hidden=n===1;$("msg").textContent="";
+  step=n;for(const i of[0,1,2,3])$("s"+i).hidden=i!==n;$("bar").hidden=n<2;$("msg").textContent="";
   if(n===2){$("go").textContent="下一步";$("tip").textContent="";drawCrop()}
   if(n===3)pick("style");
+  if(n===1)showLast();
   scrollTo(0,0);
 }
 function pick(t){                                  // 一次只開一個工具
@@ -478,7 +571,7 @@ function pick(t){                                  // 一次只開一個工具
   $("title").textContent=e?"把背景去掉":"這樣可以嗎？";$("go").textContent=e?"好了":"存到手機";
   $("tip").textContent=e?"":"跳出選單後，選「儲存影像」";
   $("out").hidden=$("under").hidden=e;$("paint").hidden=!e;
-  if(t==="style")thumbs();if(e)wipeTip();
+  if(t==="style")thumbs();if(t==="frame")frameThumbs();if(e)wipeTip();
   return render();
 }
 function thumbs(){
@@ -495,7 +588,7 @@ async function draw(){
   if(!src||step!==3)return;
   for(const id of PRESS)$(id).querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",String(opt[id])===b.dataset.v));
   for(const id of["dark","thick"])$(id).value=opt[id];
-  $("thickBox").hidden=$("cleanBox").hidden=opt.mode==="photo";$("textBox").hidden=!opt.text;$("undo").disabled=$("restore").disabled=!strokes.length;
+  $("thickBox").hidden=$("cleanBox").hidden=opt.mode==="photo";$("textBox").hidden=!opt.text;$("autoTip").hidden=!strokes.some(t=>t.auto);$("undo").disabled=$("restore").disabled=!strokes.length;
   const my=++seq;
   if(tool==="erase"&&opt.wipe==="auto"){drawPicked();return}
   if(tool==="erase"){const b=erased(base(Math.round(TAPES[opt.tape]*DOTS),Math.round(MAX_MM*DOTS))),c=$("paint");c.width=b.width;c.height=b.height;c.getContext("2d").drawImage(b,0,0);return}
@@ -505,24 +598,67 @@ async function draw(){
   blob=b;$("msg").textContent=notes.join("");
   $("sizeText").textContent=`大約 ${Math.max(1,Math.round(c.width/SCALE/DOTS/10*10)/10)} × ${Math.round(c.height/SCALE/DOTS/10*10)/10} 公分`;
   await new Promise(ok=>{const f=new FileReader();f.onload=()=>{const i=$("out");i.onload=()=>{showReal();ok()};i.onerror=ok;i.src=f.result};f.readAsDataURL(b)});   // data URL 才能長按儲存
+  if(my===seq)keepLast();
 }
 
 /* 第 1 步：選照片 */
 if(/ Line\//.test(navigator.userAgent))$("line").hidden=false;
-$("file").onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;e.target.value="";
-  $("msg").textContent="照片打開中…";
+async function openPhoto(f){
   const u=URL.createObjectURL(f),img=new Image();
   try{
     await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=u});
     const k=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight));
     orig=canvas(Math.max(1,Math.round(img.naturalWidth*k)),Math.max(1,Math.round(img.naturalHeight*k)));orig.getContext("2d").drawImage(img,0,0,orig.width,orig.height);
-    turns=0;$("tilt").value=0;Object.assign(opt,FRESH);$("text").value=$("qr").value="";
-    turn();opt.mode=guess(full);opt.clean=opt.mode==="art"?1:0;go(2);
+    photo=f;turns=0;$("tilt").value=0;Object.assign(opt,FRESH);$("text").value=$("qr").value="";
+  }finally{URL.revokeObjectURL(u)}
+}
+$("file").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;e.target.value="";
+  $("msg").textContent="照片打開中…";
+  try{
+    await openPhoto(f);turn();opt.mode=guess(full);opt.clean=opt.mode==="art"?1:0;
+    if(opt.mode==="art")autoMake();else{applyCrop();go(3)}   // 圖案、文字本來就是白底，不用去背
   }catch(err){console.error(err);$("msg").textContent="這張照片打不開，請換一張。"}
-  finally{URL.revokeObjectURL(u)}
 };
+
+/* 保留上一張：照片和設定存在這支手機的瀏覽器裡（IndexedDB），不會上傳 */
+let photo=null, saved=null, saving=0, keepNo=0;
+function store(mode,fn){
+  return new Promise((ok,no)=>{
+    const q=indexedDB.open("label",1);q.onupgradeneeded=()=>q.result.createObjectStore("last");q.onerror=()=>no(q.error);
+    q.onsuccess=()=>{const t=q.result.transaction("last",mode),r=fn(t.objectStore("last"));t.oncomplete=()=>{q.result.close();ok(r.result)};t.onerror=t.onabort=()=>{q.result.close();no(t.error)}};
+  });
+}
+function keepLast(){                               // 改完停一下才存，拉拉霸時不會一直寫
+  clearTimeout(saving);
+  saving=setTimeout(async()=>{
+    if(!photo||!src||step!==3)return;
+    try{
+      const no=keepNo,f=photo,set={turns,tilt:$("tilt").value,opt:{...opt},box:box.slice(),boxed0,thumb:$("out").src,
+        strokes:strokes.map(t=>t.ai?{...t,m:t.m.getContext("2d").getImageData(0,0,t.m.width,t.m.height)}:{...t,p:t.p.slice()})};
+      const data=saved===f?null:await f.arrayBuffer();if(photo!==f||no!==keepNo)return;
+      await store("readwrite",s=>{if(data)s.put({data,type:f.type},"photo");return s.put(set,"set")});saved=f;
+    }catch(e){console.error(e)}                    // 存不進去（無痕模式、空間不足）就算了，不影響使用
+  },600);
+}
+async function showLast(){
+  try{const t=await store("readonly",s=>s.get("set"));$("last").hidden=!t;if(t)$("lastImg").src=t.thumb}catch(e){$("last").hidden=true}
+}
+$("lastGo").onclick=async()=>{
+  $("msg").textContent="打開中…";
+  try{
+    const f=await store("readonly",s=>s.get("photo")),t=await store("readonly",s=>s.get("set"));
+    await openPhoto(new Blob([f.data],{type:f.type}));saved=photo;
+    turns=t.turns;$("tilt").value=t.tilt;turn();Object.assign(opt,t.opt);$("text").value=opt.text;$("qr").value=opt.qr;
+    box=t.box;boxed0=t.boxed0;
+    strokes=t.strokes.map(q=>{if(!q.ai)return q;const m=canvas(q.m.width,q.m.height);m.getContext("2d").putImageData(q.m,0,0);pickId=Math.max(pickId,q.id);return{...q,m}});
+    applyCrop();go(3);
+  }catch(e){console.error(e);$("msg").textContent="上一張打不開，請重新選照片。"}
+};
+$("lastDel").onclick=async()=>{clearTimeout(saving);keepNo++;saved=null;try{await store("readwrite",s=>s.clear())}catch(e){}$("last").hidden=true};
+showLast();
 $("toS1").onclick=()=>go(1);
+$("manual").onclick=()=>{job++;strokes=[];go(2)};
 
 /* 第 2 步：轉正、框範圍 */
 function turn(){                                   // 依角度重畫整張圖，稍微放大讓四角不留白
@@ -643,7 +779,7 @@ $("text").oninput=$("qr").oninput=()=>{clearTimeout(typing);typing=setTimeout(ty
   $("restore").onclick=()=>{strokes=[];render()};
 }
 $("go").onclick=async()=>{
-  if(step===2){applyCrop();go(3);return}
+  if(step===2){if(strokes.some(t=>t.auto)&&box.join()!==boxed0)strokes=[];applyCrop();go(3);return}
   if(tool==="erase"){pick("style");return}
   while(busy)await new Promise(r=>setTimeout(r,30));
   if(typing)await typed();else await pending;
